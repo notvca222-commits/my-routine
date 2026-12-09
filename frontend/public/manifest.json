@@ -1,0 +1,26 @@
+{
+  "name": "My Routine — ตารางเรียนและกิจวัตรประจำวัน",
+  "short_name": "My Routine",
+  "description": "ระบบบันทึก ติ๊กเช็ก ดูประวัติ และแจ้งเตือนตารางเรียนและกิจวัตรประจำวันแบบเรียลไทม์",
+  "start_url": "/today",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#090d1a",
+  "theme_color": "#4f46e5",
+  "lang": "th",
+  "icons": [
+    {
+      "src": "/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

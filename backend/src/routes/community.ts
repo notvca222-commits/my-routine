@@ -1,0 +1,175 @@
+import { Router } from 'express';
+import { TicketStatus } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '../config/prisma';
+import { requireAuth } from '../middleware/auth';
+
+const router = Router();
+router.use(requireAuth);
+
+export const ONLINE_WINDOW_MS = 3 * 60 * 1000; // Active within last 3 minutes = Online
+
+const createTicketSchema = z.object({
+  category: z.string().trim().min(1).max(60).default('แจ้งปัญหาทั่วไป'),
+  subject: z.string().trim().min(2, 'กรุณาระบุหัวข้อปัญหา').max(120),
+  message: z.string().trim().min(4, 'กรุณาอธิบายรายละเอียดอย่างน้อย 4 ตัวอักษร').max(1500),
+});
+
+router.post('/heartbeat', async (req, res, next) => {
+  try {
+    const user = req.authUser!;
+    const now = new Date();
+    const onlineCutoff = new Date(now.getTime() - ONLINE_WINDOW_MS);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { lastSeenAt: now },
+    });
+
+    const onlineCount = await prisma.user.count({
+      where: {
+        isActive: true,
+        lastSeenAt: { gte: onlineCutoff },
+      },
+    });
+
+    res.json({
+      ok: true,
+      onlineCount,
+      serverTime: now.toISOString(),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/overview', async (req, res, next) => {
+  try {
+    const me = req.authUser!;
+    const now = new Date();
+    const onlineCutoff = new Date(now.getTime() - ONLINE_WINDOW_MS);
+
+    // Ensure current caller is marked online right away
+    await prisma.user
+      .update({ where: { id: me.id }, data: { lastSeenAt: now } })
+      .catch(() => undefined);
+
+    const [allUsers, adminActions, myTickets, resolvedTicketsCount] = await Promise.all([
+      prisma.user.findMany({
+        orderBy: [{ lastSeenAt: 'desc' }, { createdAt: 'desc' }],
+        select: {
+          id: true,
+          displayName: true,
+          role: true,
+          isActive: true,
+          lastSeenAt: true,
+          createdAt: true,
+        },
+      }),
+      prisma.adminActionLog.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 30,
+      }),
+      prisma.supportTicket.findMany({
+        where: { userId: me.id },
+        orderBy: { createdAt: 'desc' },
+        include: {
+          repliedBy: {
+            select: { displayName: true },
+          },
+        },
+      }),
+      prisma.supportTicket.count({
+        where: { status: TicketStatus.RESOLVED },
+      }),
+    ]);
+
+    const members = allUsers.map((u) => {
+      const isOnline = u.isActive && (u.id === me.id || u.lastSeenAt >= onlineCutoff);
+      return {
+        id: u.id,
+        displayName: u.displayName,
+        role: u.role,
+        isActive: u.isActive,
+        isOnline,
+        isMe: u.id === me.id,
+        lastSeenAt: u.lastSeenAt,
+        createdAt: u.createdAt,
+      };
+    });
+
+    const onlineUsers = members.filter((m) => m.isOnline);
+    const bannedCount = members.filter((m) => !m.isActive).length;
+    const activeUsersCount = members.filter((m) => m.isActive).length;
+
+    res.json({
+      stats: {
+        totalUsers: members.length,
+        activeUsers: activeUsersCount,
+        onlineCount: onlineUsers.length,
+        bannedCount,
+        resolvedTicketsCount,
+      },
+      onlineUsers,
+      members,
+      adminActions: adminActions.map((a) => ({
+        id: a.id,
+        adminName: a.adminName,
+        actionType: a.actionType,
+        targetDisplayName: a.targetDisplayName,
+        summary: a.summary,
+        detail: a.detail,
+        createdAt: a.createdAt,
+      })),
+      myTickets: myTickets.map((t) => ({
+        id: t.id,
+        category: t.category,
+        subject: t.subject,
+        message: t.message,
+        status: t.status,
+        adminReply: t.adminReply,
+        repliedByName: t.repliedBy?.displayName ?? null,
+        repliedAt: t.repliedAt,
+        createdAt: t.createdAt,
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/tickets', async (req, res, next) => {
+  try {
+    const user = req.authUser!;
+    const body = createTicketSchema.parse(req.body);
+
+    const ticket = await prisma.supportTicket.create({
+      data: {
+        userId: user.id,
+        category: body.category,
+        subject: body.subject,
+        message: body.message,
+        status: TicketStatus.OPEN,
+      },
+    });
+
+    res.status(201).json({
+      message: 'ส่งเรื่องแจ้งปัญหาถึงแอดมินเรียบร้อยแล้ว แอดมินจะตรวจสอบและตอบกลับโดยเร็วครับ',
+      ticket: {
+        id: ticket.id,
+        category: ticket.category,
+        subject: ticket.subject,
+        message: ticket.message,
+        status: ticket.status,
+        adminReply: null,
+        repliedByName: null,
+        repliedAt: null,
+        createdAt: ticket.createdAt,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

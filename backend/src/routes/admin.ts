@@ -1,0 +1,287 @@
+import { Router } from 'express';
+import { AdminActionType, TicketStatus } from '@prisma/client';
+import { z } from 'zod';
+import { prisma } from '../config/prisma';
+import { getSupabaseAdmin } from '../config/supabase';
+import { requireAdmin, requireAuth } from '../middleware/auth';
+import { AppError } from '../middleware/errorHandler';
+import { ONLINE_WINDOW_MS } from './community';
+
+const router = Router();
+router.use(requireAuth, requireAdmin);
+
+const updateUserStatusSchema = z.object({
+  isActive: z.boolean(),
+  reason: z.string().trim().max(200).optional().nullable(),
+});
+
+const replyTicketSchema = z.object({
+  adminReply: z.string().trim().min(1, 'กรุณากรอกข้อความตอบกลับ').max(1500),
+  status: z.enum(['IN_PROGRESS', 'RESOLVED']).default('RESOLVED'),
+});
+
+router.get('/users', async (_req, res, next) => {
+  try {
+    const now = new Date();
+    const onlineCutoff = new Date(now.getTime() - ONLINE_WINDOW_MS);
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+
+    const [users, openTicketsCount] = await Promise.all([
+      prisma.user.findMany({
+        orderBy: { createdAt: 'desc' },
+        select: {
+          id: true,
+          email: true,
+          displayName: true,
+          fullName: true,
+          contactInfo: true,
+          registerReason: true,
+          role: true,
+          isActive: true,
+          disabledAt: true,
+          disabledReason: true,
+          signupIp: true,
+          signupUserAgent: true,
+          lastSeenAt: true,
+          timezone: true,
+          lineUserId: true,
+          createdAt: true,
+          _count: {
+            select: {
+              routines: true,
+              hourlySlots: true,
+              dailyLogs: true,
+            },
+          },
+        },
+      }),
+      prisma.supportTicket.count({
+        where: { status: { in: [TicketStatus.OPEN, TicketStatus.IN_PROGRESS] } },
+      }),
+    ]);
+
+    const mappedUsers = users.map((u) => {
+      const isOnline = u.isActive && u.lastSeenAt >= onlineCutoff;
+      return {
+        id: u.id,
+        email: u.email,
+        displayName: u.displayName,
+        fullName: u.fullName,
+        contactInfo: u.contactInfo,
+        registerReason: u.registerReason,
+        role: u.role,
+        isActive: u.isActive,
+        isOnline,
+        lastSeenAt: u.lastSeenAt,
+        disabledAt: u.disabledAt,
+        disabledReason: u.disabledReason,
+        signupIp: u.signupIp,
+        signupUserAgent: u.signupUserAgent,
+        timezone: u.timezone,
+        lineLinked: Boolean(u.lineUserId),
+        createdAt: u.createdAt,
+        counts: u._count,
+      };
+    });
+
+    const stats = {
+      total: mappedUsers.length,
+      active: mappedUsers.filter((u) => u.isActive).length,
+      online: mappedUsers.filter((u) => u.isOnline).length,
+      disabled: mappedUsers.filter((u) => !u.isActive).length,
+      recent7d: mappedUsers.filter((u) => u.createdAt >= sevenDaysAgo).length,
+      openTickets: openTicketsCount,
+    };
+
+    res.json({
+      stats,
+      users: mappedUsers,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/users/:id/status', async (req, res, next) => {
+  try {
+    const admin = req.authUser!;
+    const { id } = req.params;
+    const { isActive, reason } = updateUserStatusSchema.parse(req.body);
+
+    if (id === admin.id && !isActive) {
+      throw new AppError(400, 'ไม่สามารถปิดบัญชีแอดมินของตัวคุณเองได้');
+    }
+
+    const target = await prisma.user.findUnique({ where: { id } });
+    if (!target) {
+      throw new AppError(404, 'ไม่พบผู้ใช้ที่ต้องการจัดการ');
+    }
+
+    const finalReason = isActive ? null : reason || 'ปิดบัญชีโดยผู้ดูแลระบบ (ไม่ได้รับอนุญาต)';
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: {
+        isActive,
+        disabledAt: isActive ? null : new Date(),
+        disabledReason: finalReason,
+      },
+    });
+
+    // Record transparent moderation action log visible to community
+    await prisma.adminActionLog.create({
+      data: {
+        adminId: admin.id,
+        adminName: admin.displayName,
+        actionType: isActive ? AdminActionType.UNBAN_USER : AdminActionType.BAN_USER,
+        targetDisplayName: target.displayName,
+        summary: isActive
+          ? `ปลดแบนและเปิดใช้งานบัญชี "${target.displayName}" อีกครั้ง`
+          : `ระงับบัญชีผู้ใช้ "${target.displayName}"`,
+        detail: finalReason,
+      },
+    });
+
+    // Mirror ban/unban directly inside Supabase Auth
+    try {
+      const supabaseAdmin = getSupabaseAdmin();
+      await supabaseAdmin.auth.admin.updateUserById(id, {
+        ban_duration: isActive ? 'none' : '876000h',
+      });
+    } catch (supaErr) {
+      console.warn('Supabase Auth ban mirror warning:', supaErr);
+    }
+
+    res.json({
+      message: isActive
+        ? `เปิดใช้งานบัญชี "${updated.displayName}" อีกครั้งแล้ว`
+        : `ปิดบัญชีผู้ใช้ "${updated.displayName}" เรียบร้อยแล้ว`,
+      user: {
+        id: updated.id,
+        isActive: updated.isActive,
+        disabledAt: updated.disabledAt,
+        disabledReason: updated.disabledReason,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/tickets', async (_req, res, next) => {
+  try {
+    const onlineCutoff = new Date(Date.now() - ONLINE_WINDOW_MS);
+    const tickets = await prisma.supportTicket.findMany({
+      orderBy: [{ status: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        user: {
+          select: {
+            id: true,
+            displayName: true,
+            fullName: true,
+            email: true,
+            contactInfo: true,
+            isActive: true,
+            lastSeenAt: true,
+          },
+        },
+        repliedBy: {
+          select: { displayName: true },
+        },
+      },
+    });
+
+    const stats = {
+      total: tickets.length,
+      open: tickets.filter((t) => t.status === TicketStatus.OPEN).length,
+      inProgress: tickets.filter((t) => t.status === TicketStatus.IN_PROGRESS).length,
+      resolved: tickets.filter((t) => t.status === TicketStatus.RESOLVED).length,
+    };
+
+    res.json({
+      stats,
+      tickets: tickets.map((t) => ({
+        id: t.id,
+        category: t.category,
+        subject: t.subject,
+        message: t.message,
+        status: t.status,
+        adminReply: t.adminReply,
+        repliedByName: t.repliedBy?.displayName ?? null,
+        repliedAt: t.repliedAt,
+        createdAt: t.createdAt,
+        sender: {
+          id: t.user.id,
+          displayName: t.user.displayName,
+          fullName: t.user.fullName,
+          email: t.user.email,
+          contactInfo: t.user.contactInfo,
+          isActive: t.user.isActive,
+          isOnline: t.user.isActive && t.user.lastSeenAt >= onlineCutoff,
+        },
+      })),
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/tickets/:id/reply', async (req, res, next) => {
+  try {
+    const admin = req.authUser!;
+    const { id } = req.params;
+    const body = replyTicketSchema.parse(req.body);
+
+    const existing = await prisma.supportTicket.findUnique({
+      where: { id },
+      include: { user: { select: { displayName: true } } },
+    });
+
+    if (!existing) {
+      throw new AppError(404, 'ไม่พบเรื่องแจ้งปัญหาที่ต้องการตอบกลับ');
+    }
+
+    const nextStatus =
+      body.status === 'RESOLVED' ? TicketStatus.RESOLVED : TicketStatus.IN_PROGRESS;
+
+    const updated = await prisma.supportTicket.update({
+      where: { id },
+      data: {
+        adminReply: body.adminReply,
+        status: nextStatus,
+        repliedById: admin.id,
+        repliedAt: new Date(),
+      },
+    });
+
+    // Log transparent resolution/reply in AdminActionLog
+    await prisma.adminActionLog.create({
+      data: {
+        adminId: admin.id,
+        adminName: admin.displayName,
+        actionType:
+          nextStatus === TicketStatus.RESOLVED
+            ? AdminActionType.RESOLVE_TICKET
+            : AdminActionType.REPLY_TICKET,
+        targetDisplayName: existing.user.displayName,
+        summary:
+          nextStatus === TicketStatus.RESOLVED
+            ? `แก้ไขปัญหา "${existing.subject}" ของ ${existing.user.displayName} เรียบร้อยแล้ว`
+            : `ตอบกลับคำร้อง "${existing.subject}" ของ ${existing.user.displayName} (กำลังดำเนินการ)`,
+        detail: body.adminReply,
+      },
+    });
+
+    res.json({
+      message:
+        nextStatus === TicketStatus.RESOLVED
+          ? 'ส่งคำตอบและปิดเคสว่าแก้ไขเรียบร้อยแล้ว'
+          : 'ส่งคำตอบและอัปเดตสถานะเป็นกำลังดำเนินการแล้ว',
+      ticket: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

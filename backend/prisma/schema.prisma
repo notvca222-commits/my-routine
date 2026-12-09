@@ -1,0 +1,255 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum LogStatus {
+  COMPLETED
+  SKIPPED
+}
+
+enum NotificationChannel {
+  WEB_PUSH
+  LINE
+}
+
+enum NotificationType {
+  PRE_REMINDER
+  FOLLOW_UP
+  MORNING_DIGEST
+  TEST
+}
+
+enum NotificationStatus {
+  SENT
+  FAILED
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+}
+
+enum AdminActionType {
+  BAN_USER
+  UNBAN_USER
+  REPLY_TICKET
+  RESOLVE_TICKET
+  SECURITY_BLOCK
+}
+
+model User {
+  id                       String    @id @db.Uuid
+  email                    String    @unique
+  displayName              String    @default("ผู้ใช้งาน")
+  fullName                 String?
+  contactInfo              String?   // เบอร์โทร หรือ LINE ID ที่กรอกตอนสมัคร
+  registerReason           String?   // รู้จักจากไหน / หมายเหตุตอนสมัคร
+  role                     UserRole  @default(USER)
+  isActive                 Boolean   @default(true)
+  disabledAt               DateTime?
+  disabledReason           String?
+  signupIp                 String?
+  signupUserAgent          String?
+  lastSeenAt               DateTime  @default(now()) // Updated via lightweight heartbeat for free-tier online status
+  timezone                 String    @default("Asia/Bangkok")
+  lineUserId               String?   @unique
+  lineNotifyEnabled        Boolean   @default(false)
+  lineMorningDigestEnabled Boolean   @default(false)
+  lineDigestTime           String    @default("07:00") // HH:mm in user's timezone
+  lineLinkCode             String?   @unique
+  lineLinkCodeExpiresAt    DateTime?
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  routines          Routine[]
+  routineOverrides  RoutineDayOverride[]
+  dailyLogs         DailyLog[]
+  hourlySlots       HourlySlot[]
+  pushSubscriptions PushSubscription[]
+  notificationLogs  NotificationLog[]
+  supportTickets    SupportTicket[]    @relation("UserTickets")
+  repliedTickets    SupportTicket[]    @relation("AdminRepliedTickets")
+  adminActions      AdminActionLog[]   @relation("AdminActorLogs")
+
+  @@index([isActive, lastSeenAt])
+}
+
+model Routine {
+  id                   String   @id @default(uuid()) @db.Uuid
+  userId               String   @db.Uuid
+  title                String
+  description          String?
+  cueText              String?  // Research-backed If-Then Implementation Intention cue
+  category             String   @default("ทั่วไป")
+  color                String   @default("#6366f1")
+  icon                 String   @default("sparkles")
+  startTime            String   // HH:mm (24h, e.g. "08:30")
+  endTime              String   // HH:mm (24h, e.g. "09:30")
+  daysOfWeek           Int[]    // 0 = Sun, 1 = Mon, ..., 6 = Sat
+  notifyEnabled        Boolean  @default(true)
+  defaultNotifyTime    String?  // Optional explicit standard HH:mm; null = startTime - notifyBeforeMinutes
+  notifyBeforeMinutes  Int      @default(5) // 0, 5, 10, 15, 30
+  followUpEnabled      Boolean  @default(true) // Nudge again if still unchecked
+  followUpAfterMinutes Int      @default(15) // Minutes after startTime
+  lineNotifyEnabled    Boolean  @default(true) // Alert via LINE when due (if user linked LINE)
+  isArchived           Boolean  @default(false)
+  sortOrder            Int      @default(0)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  user             User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dayOverrides     RoutineDayOverride[]
+  dailyLogs        DailyLog[]
+  notificationLogs NotificationLog[]
+
+  @@index([userId, isArchived])
+  @@index([userId, startTime])
+}
+
+model RoutineDayOverride {
+  id                        String   @id @default(uuid()) @db.Uuid
+  userId                    String   @db.Uuid
+  routineId                 String   @db.Uuid
+  logDate                   String   // YYYY-MM-DD in user's local timezone
+  overrideTitle             String?
+  overrideStartTime         String?  // HH:mm for this specific day only
+  overrideEndTime           String?  // HH:mm for this specific day only
+  overrideNotifyTime        String?  // Custom HH:mm alert time for this day; null = fallback to standard
+  overrideNotifyEnabled     Boolean?
+  overrideLineNotifyEnabled Boolean?
+  isCancelled               Boolean  @default(false)
+  createdAt                 DateTime @default(now())
+  updatedAt                 DateTime @updatedAt
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routine Routine @relation(fields: [routineId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, routineId, logDate])
+  @@index([userId, logDate])
+}
+
+model DailyLog {
+  id                String    @id @default(uuid()) @db.Uuid
+  userId            String    @db.Uuid
+  routineId         String?   @db.Uuid
+  logDate           String    // YYYY-MM-DD in user's local timezone
+  status            LogStatus @default(COMPLETED)
+  note              String?
+  // Snapshot fields preserve exact historical record even if routine is later edited or deleted
+  titleSnapshot     String
+  categorySnapshot  String    @default("ทั่วไป")
+  colorSnapshot     String    @default("#6366f1")
+  iconSnapshot      String    @default("sparkles")
+  startTimeSnapshot String
+  endTimeSnapshot   String
+  completedAt       DateTime  @default(now())
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routine Routine? @relation(fields: [routineId], references: [id], onDelete: SetNull)
+
+  @@unique([userId, routineId, logDate])
+  @@index([userId, logDate])
+}
+
+model PushSubscription {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  endpoint    String   @unique
+  p256dh      String
+  auth        String
+  deviceLabel String?
+  userAgent   String?
+  createdAt   DateTime @default(now())
+  lastUsedAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model NotificationLog {
+  id          String              @id @default(uuid()) @db.Uuid
+  userId      String              @db.Uuid
+  routineId   String?             @db.Uuid
+  logDate     String              // YYYY-MM-DD in user's local timezone
+  channel     NotificationChannel
+  type        NotificationType
+  reminderKey String              @unique // Deterministic dedupe key: e.g. "routineId:logDate:PRE_REMINDER:WEB_PUSH"
+  status      NotificationStatus  @default(SENT)
+  errorDetail String?
+  sentAt      DateTime            @default(now())
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  routine Routine? @relation(fields: [routineId], references: [id], onDelete: SetNull)
+
+  @@index([channel, sentAt])
+  @@index([userId, logDate])
+}
+
+model HourlySlot {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  logDate   String   // YYYY-MM-DD in the locked timezone
+  timezone  String   @default("Asia/Bangkok")
+  hour      Int      // 0..23 representing 00:00-01:00 through 23:00-24:00
+  activity  String   // What the user did / plans to do in this hour
+  isDone    Boolean  @default(false)
+  tag       String?  // Optional quick tag e.g. เรียน, งาน, พักผ่อน, นอน
+  color     String   @default("#6366f1")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logDate, timezone, hour])
+  @@index([userId, timezone, logDate])
+}
+
+model SupportTicket {
+  id           String       @id @default(uuid()) @db.Uuid
+  userId       String       @db.Uuid
+  category     String       @default("แจ้งปัญหาทั่วไป")
+  subject      String
+  message      String
+  status       TicketStatus @default(OPEN)
+  adminReply   String?
+  repliedById  String?      @db.Uuid
+  repliedAt    DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  user      User  @relation("UserTickets", fields: [userId], references: [id], onDelete: Cascade)
+  repliedBy User? @relation("AdminRepliedTickets", fields: [repliedById], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model AdminActionLog {
+  id                String          @id @default(uuid()) @db.Uuid
+  adminId           String?         @db.Uuid
+  adminName         String
+  actionType        AdminActionType
+  targetDisplayName String?
+  summary           String
+  detail            String?
+  createdAt         DateTime        @default(now())
+
+  admin User? @relation("AdminActorLogs", fields: [adminId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+}

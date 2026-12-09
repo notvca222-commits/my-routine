@@ -1,0 +1,240 @@
+import crypto from 'crypto';
+import { Router } from 'express';
+import { AdminActionType, UserRole } from '@prisma/client';
+import { z } from 'zod';
+import { env, isAdminEmail, isInviteGateEnabled } from '../config/env';
+import { prisma } from '../config/prisma';
+import { getSupabaseAdmin } from '../config/supabase';
+import { requireAuth } from '../middleware/auth';
+import { AppError } from '../middleware/errorHandler';
+import { safeTimingCompare } from '../utils/dateTime';
+
+const router = Router();
+
+const checkInviteSchema = z.object({
+  inviteCode: z.string().optional().default(''),
+});
+
+const checkOwnerVerifySchema = z.object({
+  email: z.string().trim().email(),
+});
+
+const verifyOwnerCodeSchema = z.object({
+  code: z.string().trim().min(4, 'กรุณากรอกรหัสยืนยันตัวตน'),
+});
+
+const registerSchema = z.object({
+  email: z.string().trim().email('รูปแบบอีเมลไม่ถูกต้อง'),
+  password: z.string().min(6, 'รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร'),
+  displayName: z.string().trim().min(1, 'กรุณาระบุชื่อเล่น / ชื่อที่แสดง').max(60),
+  fullName: z.string().trim().min(1, 'กรุณากรอกชื่อ-นามสกุล').max(100),
+  contactInfo: z.string().trim().min(1, 'กรุณากรอกช่องทางติดต่อ (LINE ID หรือเบอร์โทร)').max(100),
+  registerReason: z.string().trim().max(200).optional().default(''),
+  inviteCode: z.string().optional().default(''),
+  timezone: z.string().optional().default('Asia/Bangkok'),
+});
+
+function sha256Hex(value: string): string {
+  return crypto.createHash('sha256').update(value, 'utf8').digest('hex');
+}
+
+function getClientIp(req: { headers: Record<string, unknown>; ip?: string }): string | null {
+  const forwarded = req.headers['x-forwarded-for'];
+  if (typeof forwarded === 'string') return forwarded.split(',')[0].trim();
+  return req.ip || null;
+}
+
+router.post('/check-invite', (req, res, next) => {
+  try {
+    const { inviteCode } = checkInviteSchema.parse(req.body ?? {});
+    const required = isInviteGateEnabled();
+    const valid = !required || safeTimingCompare(inviteCode.trim(), env.INVITE_CODE.trim());
+
+    res.json({
+      inviteRequired: required,
+      valid,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/check-owner-verify', (req, res, next) => {
+  try {
+    const { email } = checkOwnerVerifySchema.parse(req.body ?? {});
+    const normalized = email.toLowerCase();
+    const isOwner = isAdminEmail(normalized);
+    const hasPin = env.ADMIN_VERIFY_CODE.trim().length > 0;
+
+    res.json({
+      requireVerifyCode: isOwner && hasPin,
+      isOwnerEmail: isOwner,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/verify-owner-code', requireAuth, async (req, res, next) => {
+  try {
+    const user = req.authUser!;
+    const { code } = verifyOwnerCodeSchema.parse(req.body ?? {});
+
+    if (!env.ADMIN_VERIFY_CODE.trim()) {
+      return res.json({ verified: true });
+    }
+
+    const ok = safeTimingCompare(code.trim(), env.ADMIN_VERIFY_CODE.trim());
+    if (!ok) {
+      await prisma.adminActionLog
+        .create({
+          data: {
+            adminName: 'ระบบความปลอดภัย',
+            actionType: AdminActionType.SECURITY_BLOCK,
+            targetDisplayName: user.displayName,
+            summary: `บล็อกความพยายามยืนยันตัวตนบัญชีเจ้าของ (${user.email}) — รหัสยืนยันไม่ถูกต้อง`,
+            detail: `IP: ${getClientIp(req) || 'unknown'}`,
+          },
+        })
+        .catch(() => undefined);
+
+      throw new AppError(403, 'รหัสยืนยันตัวตนเจ้าของระบบไม่ถูกต้อง ระบบไม่อนุญาตให้เข้าใช้งาน');
+    }
+
+    return res.json({ verified: true, message: 'ยืนยันตัวตนเจ้าของระบบสำเร็จ!' });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/register', async (req, res, next) => {
+  try {
+    const body = registerSchema.parse(req.body);
+    const normalizedEmail = body.email.toLowerCase();
+    const signupIp = getClientIp(req);
+
+    if (isInviteGateEnabled()) {
+      const provided = body.inviteCode.trim();
+      if (!provided || !safeTimingCompare(provided, env.INVITE_CODE.trim())) {
+        throw new AppError(
+          403,
+          'ลิงก์หรือรหัสเชิญไม่ถูกต้อง เว็บนี้สงวนสิทธิ์เฉพาะผู้ที่ได้รับลิงก์เชิญเท่านั้น'
+        );
+      }
+    }
+
+    // Security Guard 1: Block anyone trying to impersonate/re-register an Owner/Admin email
+    if (isAdminEmail(normalizedEmail)) {
+      const alreadyExists = await prisma.user.findUnique({ where: { email: normalizedEmail } });
+      if (alreadyExists) {
+        await prisma.adminActionLog
+          .create({
+            data: {
+              adminName: 'ระบบความปลอดภัย',
+              actionType: AdminActionType.SECURITY_BLOCK,
+              targetDisplayName: body.displayName,
+              summary: `บล็อกความพยายามสมัครซ้ำด้วยอีเมลเจ้าของระบบ (${normalizedEmail})`,
+              detail: `IP: ${signupIp || 'unknown'} • ชื่อที่กรอก: ${body.fullName}`,
+            },
+          })
+          .catch(() => undefined);
+
+        throw new AppError(
+          403,
+          'อีเมลนี้ถูกสงวนสิทธิ์สำหรับเจ้าของระบบและมีการป้องกันตัวตนไว้ ไม่สามารถสมัครซ้ำได้'
+        );
+      }
+    }
+
+    // Security Guard 2: Block anyone else trying to register using the Owner's reserved password hash
+    if (env.OWNER_PASSWORD_HASH.trim() && !isAdminEmail(normalizedEmail)) {
+      const candidateHash = sha256Hex(body.password);
+      if (safeTimingCompare(candidateHash, env.OWNER_PASSWORD_HASH.trim().toLowerCase())) {
+        await prisma.adminActionLog
+          .create({
+            data: {
+              adminName: 'ระบบความปลอดภัย',
+              actionType: AdminActionType.SECURITY_BLOCK,
+              targetDisplayName: body.displayName,
+              summary: `บล็อกการสมัครจาก ${normalizedEmail} เนื่องจากพยายามใช้รหัสผ่านที่สงวนสิทธิ์ของเจ้าของระบบ`,
+              detail: `IP: ${signupIp || 'unknown'} • ชื่อที่กรอก: ${body.fullName}`,
+            },
+          })
+          .catch(() => undefined);
+
+        throw new AppError(
+          403,
+          'รหัสผ่านนี้ถูกสงวนสิทธิ์และป้องกันโดยเจ้าของระบบ กรุณาตั้งรหัสผ่านอื่นเพื่อสมัครใช้งาน'
+        );
+      }
+    }
+
+    const supabaseAdmin = getSupabaseAdmin();
+    const { data, error } = await supabaseAdmin.auth.admin.createUser({
+      email: normalizedEmail,
+      password: body.password,
+      email_confirm: true,
+      user_metadata: {
+        displayName: body.displayName,
+        fullName: body.fullName,
+        contactInfo: body.contactInfo,
+        registerReason: body.registerReason,
+      },
+    });
+
+    if (error || !data.user) {
+      const message = error?.message?.toLowerCase() ?? '';
+      if (message.includes('already') || message.includes('registered') || message.includes('exists')) {
+        throw new AppError(409, 'อีเมลนี้ถูกสมัครใช้งานไปแล้ว กรุณาเข้าสู่ระบบ');
+      }
+      throw new AppError(400, error?.message || 'ไม่สามารถสร้างบัญชีผู้ใช้ได้');
+    }
+
+    const existingUserCount = await prisma.user.count();
+    const assignedRole =
+      isAdminEmail(normalizedEmail) || existingUserCount === 0 ? UserRole.ADMIN : UserRole.USER;
+
+    const signupUserAgent = req.headers['user-agent']?.slice(0, 240) || null;
+
+    const user = await prisma.user.upsert({
+      where: { id: data.user.id },
+      update: {
+        email: normalizedEmail,
+        displayName: body.displayName,
+        fullName: body.fullName,
+        contactInfo: body.contactInfo,
+        registerReason: body.registerReason || null,
+        timezone: body.timezone || 'Asia/Bangkok',
+      },
+      create: {
+        id: data.user.id,
+        email: normalizedEmail,
+        displayName: body.displayName,
+        fullName: body.fullName,
+        contactInfo: body.contactInfo,
+        registerReason: body.registerReason || null,
+        role: assignedRole,
+        isActive: true,
+        signupIp,
+        signupUserAgent,
+        timezone: body.timezone || 'Asia/Bangkok',
+      },
+    });
+
+    res.status(201).json({
+      message: 'สมัครสมาชิกสำเร็จ',
+      user: {
+        id: user.id,
+        email: user.email,
+        displayName: user.displayName,
+        fullName: user.fullName,
+        role: user.role,
+        timezone: user.timezone,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+export default router;

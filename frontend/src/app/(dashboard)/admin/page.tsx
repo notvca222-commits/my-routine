@@ -1,0 +1,671 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Ban,
+  CheckCircle2,
+  Clock,
+  Globe,
+  Mail,
+  MessageSquare,
+  MessageSquareWarning,
+  Phone,
+  Radio,
+  Search,
+  Send,
+  ShieldAlert,
+  ShieldCheck,
+  UserCheck,
+  UserPlus,
+  Users,
+  UserX,
+} from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
+import { apiFetch, ApiError } from '@/lib/api';
+import {
+  AdminTicketItem,
+  AdminTicketsResponse,
+  AdminUserRecord,
+  AdminUsersResponse,
+} from '@/lib/types';
+
+type AdminTab = 'tickets' | 'signups' | 'accounts';
+type StatusFilter = 'all' | 'online' | 'active' | 'disabled';
+
+const QUICK_REPLIES = [
+  'เราได้แก้ไขปัญหานี้ให้เรียบร้อยแล้วครับ ลองรีเฟรชหน้าเว็บดูได้เลย!',
+  'รับทราบเรื่องแล้วครับ กำลังตรวจสอบและดำเนินการแก้ไขให้อยู่',
+  'ขอบคุณที่แจ้งครับ แอดมินได้จัดการบัญชี/ปัญหาเรียบร้อยแล้ว',
+];
+
+function formatThaiDateTime(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso;
+  return dt.toLocaleString('th-TH', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
+export default function AdminPage() {
+  const { isAdmin, loading: authLoading } = useAuth();
+  const { showToast } = useToast();
+
+  const [activeTab, setActiveTab] = useState<AdminTab>('tickets');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [search, setSearch] = useState('');
+  const [usersData, setUsersData] = useState<AdminUsersResponse | null>(null);
+  const [ticketsData, setTicketsData] = useState<AdminTicketsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  const [confirmDisableUser, setConfirmDisableUser] = useState<AdminUserRecord | null>(null);
+  const [disableReason, setDisableReason] = useState('ไม่ได้รับอนุญาตให้ใช้งาน');
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const [uRes, tRes] = await Promise.all([
+        apiFetch<AdminUsersResponse>('/api/admin/users'),
+        apiFetch<AdminTicketsResponse>('/api/admin/tickets'),
+      ]);
+      setUsersData(uRes);
+      setTicketsData(tRes);
+      const drafts: Record<string, string> = {};
+      for (const t of tRes.tickets) {
+        drafts[t.id] = t.adminReply || '';
+      }
+      setReplyDrafts(drafts);
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'โหลดข้อมูลแอดมินไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!authLoading && isAdmin) {
+      loadAll();
+    }
+  }, [authLoading, isAdmin, loadAll]);
+
+  const handleToggleAccount = async (
+    target: AdminUserRecord,
+    nextActive: boolean,
+    reason?: string
+  ) => {
+    setBusyId(target.id);
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/admin/users/${target.id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          isActive: nextActive,
+          reason: nextActive ? null : reason || 'ปิดบัญชีโดยผู้ดูแลระบบ',
+        }),
+      });
+      showToast({ message: res.message, type: nextActive ? 'success' : 'info' });
+      setConfirmDisableUser(null);
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'เปลี่ยนสถานะบัญชีไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleReplyTicket = async (
+    ticket: AdminTicketItem,
+    status: 'IN_PROGRESS' | 'RESOLVED'
+  ) => {
+    const text = (replyDrafts[ticket.id] || '').trim();
+    if (!text) {
+      showToast({ message: 'กรุณาพิมพ์ข้อความตอบกลับก่อนส่ง', type: 'error' });
+      return;
+    }
+    setBusyId(ticket.id);
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/admin/tickets/${ticket.id}/reply`, {
+        method: 'PATCH',
+        body: JSON.stringify({ adminReply: text, status }),
+      });
+      showToast({ message: res.message, type: 'success' });
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ส่งคำตอบไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filteredUsers = useMemo(() => {
+    if (!usersData) return [];
+    const q = search.trim().toLowerCase();
+    return usersData.users.filter((u) => {
+      if (statusFilter === 'online' && !u.isOnline) return false;
+      if (statusFilter === 'active' && !u.isActive) return false;
+      if (statusFilter === 'disabled' && u.isActive) return false;
+      if (!q) return true;
+      return (
+        u.displayName.toLowerCase().includes(q) ||
+        (u.fullName || '').toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q) ||
+        (u.contactInfo || '').toLowerCase().includes(q) ||
+        (u.registerReason || '').toLowerCase().includes(q)
+      );
+    });
+  }, [usersData, search, statusFilter]);
+
+  if (!authLoading && !isAdmin) {
+    return (
+      <div className="mx-auto max-w-lg py-16 text-center">
+        <div className="surface-card p-8">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-3xl bg-rose-500/15 text-rose-500">
+            <ShieldAlert className="h-8 w-8" />
+          </div>
+          <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+            สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin)
+          </h1>
+          <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+            บัญชีของคุณไม่มีสิทธิ์เข้าถึงหน้าควบคุมระบบนี้
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const openTicketCount = (ticketsData?.stats.open ?? 0) + (ticketsData?.stats.inProgress ?? 0);
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      {/* Centered Admin Hero Header */}
+      <section className="surface-card p-6 text-center sm:p-7">
+        <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-rose-500 to-indigo-600 text-white shadow-glow">
+          <ShieldCheck className="h-7 w-7" />
+        </div>
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          ศูนย์ควบคุมผู้ดูแลระบบ (Admin)
+        </h1>
+        <p className="mx-auto mt-1.5 max-w-xl text-sm text-slate-500 dark:text-slate-400">
+          จัดการเรื่องแจ้งปัญหา/ตอบกลับผู้ใช้ ดูคนออนไลน์เรียลไทม์ ตรวจประวัติการสมัคร และระงับบัญชีที่ไม่ได้รับอนุญาต
+        </p>
+
+        {/* 5 Live Summary Metrics */}
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+          <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
+            <p className="flex items-center justify-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
+              <Radio className="h-3.5 w-3.5 animate-pulse" />
+              <span>ออนไลน์</span>
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-700 dark:text-emerald-200">
+              {usersData?.stats.online ?? 0}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="flex items-center justify-center gap-1 text-xs font-semibold text-indigo-500">
+              <Users className="h-3.5 w-3.5" />
+              <span>ทั้งหมด</span>
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+              {usersData?.stats.total ?? 0}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/60">
+            <p className="flex items-center justify-center gap-1 text-xs font-semibold text-teal-500">
+              <UserCheck className="h-3.5 w-3.5" />
+              <span>ใช้งานอยู่</span>
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+              {usersData?.stats.active ?? 0}
+            </p>
+          </div>
+          <div className="rounded-2xl border border-rose-500/25 bg-rose-500/8 p-3">
+            <p className="flex items-center justify-center gap-1 text-xs font-semibold text-rose-500">
+              <UserX className="h-3.5 w-3.5" />
+              <span>โดนแบน</span>
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-rose-600 dark:text-rose-300">
+              {usersData?.stats.disabled ?? 0}
+            </p>
+          </div>
+          <div className="col-span-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 sm:col-span-1">
+            <p className="flex items-center justify-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-300">
+              <MessageSquareWarning className="h-3.5 w-3.5" />
+              <span>รอตอบปัญหา</span>
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-amber-700 dark:text-amber-200">
+              {openTicketCount}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Big 3-Tab Admin Console Switcher */}
+      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab('tickets')}
+          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'tickets'
+              ? 'bg-amber-500 text-slate-950 shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+          }`}
+        >
+          <MessageSquareWarning className="h-4 w-4" />
+          <span>เรื่องร้องเรียน/แจ้งปัญหา</span>
+          {openTicketCount > 0 && (
+            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
+              {openTicketCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('signups')}
+          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'signups'
+              ? 'bg-indigo-600 text-white shadow-glow'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+          }`}
+        >
+          <UserPlus className="h-4 w-4" />
+          <span>ประวัติการสมัคร & ออนไลน์</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('accounts')}
+          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+            activeTab === 'accounts'
+              ? 'bg-rose-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+          }`}
+        >
+          <Ban className="h-4 w-4" />
+          <span>ระงับ / เปิดบัญชีผู้ใช้</span>
+        </button>
+      </div>
+
+      {/* TAB 1: Support Tickets / Complaints Inbox with Reply & Resolve */}
+      {activeTab === 'tickets' && (
+        <div className="space-y-4">
+          {loading ? (
+            <div className="h-32 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+          ) : !ticketsData || ticketsData.tickets.length === 0 ? (
+            <div className="surface-card py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+              ยังไม่มีข้อความแจ้งปัญหาหรือเรื่องร้องเรียนเข้ามา
+            </div>
+          ) : (
+            ticketsData.tickets.map((t) => {
+              const isResolved = t.status === 'RESOLVED';
+              const isBusy = busyId === t.id;
+
+              return (
+                <article
+                  key={t.id}
+                  className={`surface-card p-5 transition ${
+                    !isResolved ? 'border-amber-500/35' : 'border-emerald-500/25'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-lg bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                        {t.category}
+                      </span>
+                      <span
+                        className={`rounded-lg px-2.5 py-0.5 text-xs font-bold ${
+                          isResolved
+                            ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                            : t.status === 'IN_PROGRESS'
+                              ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                              : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                        }`}
+                      >
+                        {isResolved
+                          ? 'แก้ไขแล้ว'
+                          : t.status === 'IN_PROGRESS'
+                            ? 'กำลังดำเนินการ'
+                            : 'รอตรวจสอบ'}
+                      </span>
+                    </div>
+                    <span className="text-xs text-slate-400">
+                      {formatThaiDateTime(t.createdAt)}
+                    </span>
+                  </div>
+
+                  <h3 className="mt-2.5 text-lg font-bold text-slate-900 dark:text-white">
+                    {t.subject}
+                  </h3>
+                  <p className="mt-1 rounded-xl bg-slate-100/80 p-3.5 text-sm text-slate-700 dark:bg-slate-950/60 dark:text-slate-200">
+                    {t.message}
+                  </p>
+
+                  {/* Sender Info */}
+                  <div className="mt-3 flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-slate-700 dark:text-slate-200">
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          t.sender.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                        }`}
+                      />
+                      ผู้แจ้ง: {t.sender.displayName}
+                      {t.sender.fullName ? ` (${t.sender.fullName})` : ''}
+                    </span>
+                    <span>• {t.sender.email}</span>
+                    {t.sender.contactInfo && <span>• ติดต่อ: {t.sender.contactInfo}</span>}
+                  </div>
+
+                  {/* Admin Reply Form */}
+                  <div className="mt-4 space-y-2.5 border-t border-slate-200/80 pt-4 dark:border-slate-800">
+                    <div className="flex flex-wrap gap-1.5">
+                      {QUICK_REPLIES.map((qr) => (
+                        <button
+                          key={qr}
+                          type="button"
+                          onClick={() => setReplyDrafts((prev) => ({ ...prev, [t.id]: qr }))}
+                          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        >
+                          + {qr.slice(0, 32)}...
+                        </button>
+                      ))}
+                    </div>
+
+                    <textarea
+                      rows={2}
+                      value={replyDrafts[t.id] ?? ''}
+                      onChange={(e) =>
+                        setReplyDrafts((prev) => ({ ...prev, [t.id]: e.target.value }))
+                      }
+                      placeholder="พิมพ์ข้อความตอบกลับผู้แจ้ง เช่น เราได้แก้ไขปัญหานี้ให้เรียบร้อยแล้ว..."
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
+                    />
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleReplyTicket(t, 'IN_PROGRESS')}
+                        className="flex h-10 items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/12 px-4 text-xs font-bold text-amber-700 hover:bg-amber-500/20 disabled:opacity-50 dark:text-amber-300"
+                      >
+                        <Send className="h-3.5 w-3.5" />
+                        <span>ตอบกลับ (กำลังดำเนินการ)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleReplyTicket(t, 'RESOLVED')}
+                        className="flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>ส่งคำตอบ & ปิดเคส (แก้ไขแล้ว)</span>
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              );
+            })
+          )}
+        </div>
+      )}
+
+      {/* TAB 2 & TAB 3: Signup History + Online Users + Ban/Unban Accounts */}
+      {activeTab !== 'tickets' && (
+        <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="ค้นหาชื่อ, อีเมล, เบอร์/LINE, หรือหมายเหตุการสมัคร..."
+                className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-4 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-800 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'ทั้งหมด' },
+                  { id: 'online', label: 'ออนไลน์ตอนนี้' },
+                  { id: 'active', label: 'ใช้งานอยู่' },
+                  { id: 'disabled', label: 'โดนแบน' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setStatusFilter(f.id)}
+                  className={`h-11 rounded-xl px-3 text-xs font-bold transition ${
+                    statusFilter === f.id
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                      : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="space-y-3">
+              <div className="h-28 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+              <div className="h-28 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+            </div>
+          ) : filteredUsers.length === 0 ? (
+            <div className="surface-card py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+              ไม่พบรายชื่อผู้ใช้ที่ตรงกับเงื่อนไข
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredUsers.map((u) => {
+                const isTargetAdmin = u.role === 'ADMIN';
+                const isBusy = busyId === u.id;
+
+                return (
+                  <article
+                    key={u.id}
+                    className={`surface-card p-4 sm:p-5 transition ${
+                      !u.isActive
+                        ? 'border-rose-500/35 bg-rose-500/5'
+                        : u.isOnline
+                          ? 'border-emerald-500/30'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`h-2.5 w-2.5 rounded-full ${
+                              !u.isActive
+                                ? 'bg-rose-500'
+                                : u.isOnline
+                                  ? 'bg-emerald-500 animate-pulse'
+                                  : 'bg-slate-400'
+                            }`}
+                          />
+                          <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
+                            {u.displayName}
+                          </h3>
+                          {u.fullName && (
+                            <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                              ({u.fullName})
+                            </span>
+                          )}
+                          {isTargetAdmin && (
+                            <span className="rounded-lg bg-indigo-600 px-2 py-0.5 text-[11px] font-bold text-white">
+                              ADMIN
+                            </span>
+                          )}
+                          {u.isOnline && (
+                            <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                              ออนไลน์ตอนนี้
+                            </span>
+                          )}
+                          {!u.isActive && (
+                            <span className="rounded-lg bg-rose-500/15 px-2 py-0.5 text-[11px] font-bold text-rose-600 dark:text-rose-300">
+                              ถูกระงับบัญชี
+                            </span>
+                          )}
+                        </div>
+
+                        <div className="grid gap-1.5 text-xs text-slate-600 dark:text-slate-300 sm:grid-cols-2">
+                          <p className="flex items-center gap-1.5">
+                            <Mail className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span className="truncate">{u.email}</span>
+                          </p>
+                          <p className="flex items-center gap-1.5">
+                            <Phone className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>ติดต่อ: {u.contactInfo || 'ไม่ได้ระบุ'}</span>
+                          </p>
+                          <p className="flex items-center gap-1.5">
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>สมัครเมื่อ: {formatThaiDateTime(u.createdAt)}</span>
+                          </p>
+                          <p className="flex items-center gap-1.5">
+                            <Globe className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                            <span>
+                              {u.timezone} {u.lineLinked ? '• เชื่อม LINE แล้ว' : ''}
+                            </span>
+                          </p>
+                        </div>
+
+                        {u.registerReason && (
+                          <p className="flex items-start gap-1.5 rounded-xl bg-slate-100/80 px-3 py-2 text-xs text-slate-700 dark:bg-slate-950/60 dark:text-slate-200">
+                            <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-500" />
+                            <span>
+                              <strong>รู้จักจาก / หมายเหตุ:</strong> {u.registerReason}
+                            </span>
+                          </p>
+                        )}
+
+                        {activeTab === 'signups' && (
+                          <div className="flex flex-wrap gap-3 pt-1 text-[11px] text-slate-400">
+                            <span>กิจกรรมประจำ: {u.counts.routines}</span>
+                            <span>สล็อต 24 ชม.: {u.counts.hourlySlots}</span>
+                            <span>ใช้งานล่าสุด: {formatThaiDateTime(u.lastSeenAt)}</span>
+                            {u.signupIp && <span className="font-mono">IP: {u.signupIp}</span>}
+                          </div>
+                        )}
+
+                        {!u.isActive && u.disabledReason && (
+                          <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                            เหตุผลที่ระงับ: {u.disabledReason}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex shrink-0 items-center sm:flex-col">
+                        {isTargetAdmin ? (
+                          <span className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-300">
+                            บัญชีผู้ดูแลหลัก
+                          </span>
+                        ) : u.isActive ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              setConfirmDisableUser(u);
+                              setDisableReason('ไม่ได้รับอนุญาตให้ใช้งาน');
+                            }}
+                            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-rose-500 active:scale-95 disabled:opacity-50 sm:w-auto"
+                          >
+                            <Ban className="h-4 w-4" />
+                            <span>ระงับบัญชี</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleToggleAccount(u, true)}
+                            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95 disabled:opacity-50 sm:w-auto"
+                          >
+                            <CheckCircle2 className="h-4 w-4" />
+                            <span>ปลดแบน/เปิดใช้งาน</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </>
+      )}
+
+      {/* Disable Account Confirmation Modal */}
+      {confirmDisableUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
+          <div className="surface-card w-full max-w-md p-6 animate-fade-up">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
+                <Ban className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  ยืนยันการระงับบัญชีผู้ใช้
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {confirmDisableUser.displayName} ({confirmDisableUser.email})
+                </p>
+              </div>
+            </div>
+
+            <p className="text-sm text-slate-600 dark:text-slate-300">
+              เมื่อระงับแล้ว ผู้ใช้รายนี้จะไม่สามารถเข้าใช้งานเว็บได้ทันที และระบบจะบันทึกเหตุผลการระงับไว้ในประวัติการทำงานของแอดมินด้วยครับ
+            </p>
+
+            <div className="mt-4">
+              <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                เหตุผลในการระงับบัญชี
+              </label>
+              <input
+                type="text"
+                maxLength={200}
+                value={disableReason}
+                onChange={(e) => setDisableReason(e.target.value)}
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm text-slate-900 outline-none focus:border-rose-500 dark:border-slate-700 dark:bg-slate-950 dark:text-white"
+              />
+            </div>
+
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmDisableUser(null)}
+                className="h-11 flex-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={busyId === confirmDisableUser.id}
+                onClick={() => handleToggleAccount(confirmDisableUser, false, disableReason)}
+                className="h-11 flex-1 rounded-xl bg-rose-600 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-60"
+              >
+                {busyId === confirmDisableUser.id ? 'กำลังระงับ...' : 'ยืนยันระงับบัญชี'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
