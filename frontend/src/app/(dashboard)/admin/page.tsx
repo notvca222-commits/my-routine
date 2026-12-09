@@ -3,9 +3,12 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Ban,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Globe,
+  Link2,
   Mail,
   MessageSquare,
   MessageSquareWarning,
@@ -28,6 +31,7 @@ import {
   AdminTicketsResponse,
   AdminUserRecord,
   AdminUsersResponse,
+  ProfileResponse,
 } from '@/lib/types';
 
 type AdminTab = 'tickets' | 'signups' | 'accounts';
@@ -60,6 +64,8 @@ export default function AdminPage() {
   const [search, setSearch] = useState('');
   const [usersData, setUsersData] = useState<AdminUsersResponse | null>(null);
   const [ticketsData, setTicketsData] = useState<AdminTicketsResponse | null>(null);
+  const [inviteShareUrl, setInviteShareUrl] = useState<string | null>(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
@@ -70,12 +76,16 @@ export default function AdminPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, tRes] = await Promise.all([
+      const [uRes, tRes, pRes] = await Promise.all([
         apiFetch<AdminUsersResponse>('/api/admin/users'),
         apiFetch<AdminTicketsResponse>('/api/admin/tickets'),
+        apiFetch<ProfileResponse>('/api/profile').catch(() => null),
       ]);
       setUsersData(uRes);
       setTicketsData(tRes);
+      if (pRes?.invite?.shareUrl) {
+        setInviteShareUrl(pRes.invite.shareUrl);
+      }
       const drafts: Record<string, string> = {};
       for (const t of tRes.tickets) {
         drafts[t.id] = t.adminReply || '';
@@ -251,6 +261,36 @@ export default function AdminPage() {
             </p>
           </div>
         </div>
+
+        {/* Private Invite Link Bar for Admin */}
+        {inviteShareUrl && (
+          <div className="mt-5 flex flex-col items-stretch gap-2 rounded-2xl border border-indigo-500/30 bg-indigo-500/8 p-3.5 text-left sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Link2 className="h-5 w-5 shrink-0 text-indigo-500" />
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                  ลิงก์เชิญส่วนตัวสำหรับส่งให้เพื่อน (ไม่มีลิงก์นี้จะสมัครไม่ได้)
+                </p>
+                <p className="truncate font-mono text-xs text-slate-600 dark:text-slate-300">
+                  {inviteShareUrl}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={async () => {
+                await navigator.clipboard.writeText(inviteShareUrl).catch(() => undefined);
+                setCopiedInvite(true);
+                showToast({ message: 'คัดลอกลิงก์เชิญส่วนตัวแล้ว!', type: 'success' });
+                window.setTimeout(() => setCopiedInvite(false), 2000);
+              }}
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-500"
+            >
+              {copiedInvite ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              <span>{copiedInvite ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์เชิญ'}</span>
+            </button>
+          </div>
+        )}
       </section>
 
       {/* Big 3-Tab Admin Console Switcher */}

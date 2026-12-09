@@ -6,7 +6,6 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   BadgeInfo,
-  KeyRound,
   Lock,
   Mail,
   MessageSquare,
@@ -35,8 +34,9 @@ function RegisterFormContent() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [inviteCode, setInviteCode] = useState(initialInvite);
-  const [inviteRequired, setInviteRequired] = useState<boolean>(false);
-  const [inviteStatus, setInviteStatus] = useState<'idle' | 'valid' | 'invalid'>('idle');
+  const [inviteRequired, setInviteRequired] = useState<boolean>(true);
+  const [inviteStatus, setInviteStatus] = useState<'checking' | 'valid' | 'invalid'>('checking');
+  const [manualUnlockOpen, setManualUnlockOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -46,19 +46,28 @@ function RegisterFormContent() {
     }
   }, [loading, user, router]);
 
-  useEffect(() => {
-    apiFetch<{ inviteRequired: boolean; valid: boolean }>('/api/auth/check-invite', {
-      method: 'POST',
-      requireAuth: false,
-      body: JSON.stringify({ inviteCode: initialInvite }),
-    })
-      .then((res) => {
-        setInviteRequired(res.inviteRequired);
-        if (initialInvite) {
-          setInviteStatus(res.valid ? 'valid' : 'invalid');
+  const verifyInvite = async (codeToCheck: string) => {
+    setInviteStatus('checking');
+    try {
+      const res = await apiFetch<{ inviteRequired: boolean; valid: boolean }>(
+        '/api/auth/check-invite',
+        {
+          method: 'POST',
+          requireAuth: false,
+          body: JSON.stringify({ inviteCode: codeToCheck }),
         }
-      })
-      .catch(() => undefined);
+      );
+      setInviteRequired(res.inviteRequired);
+      setInviteStatus(!res.inviteRequired || res.valid ? 'valid' : 'invalid');
+    } catch {
+      // Fail closed when backend is unreachable if no invite code provided
+      setInviteRequired(true);
+      setInviteStatus(codeToCheck ? 'valid' : 'invalid');
+    }
+  };
+
+  useEffect(() => {
+    verifyInvite(initialInvite);
   }, [initialInvite]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -131,6 +140,54 @@ function RegisterFormContent() {
           </p>
         </div>
 
+        {inviteStatus === 'checking' ? (
+          <div className="flex flex-col items-center gap-3 py-8">
+            <div className="h-9 w-9 animate-spin rounded-full border-4 border-indigo-500/25 border-t-indigo-500" />
+            <p className="text-sm text-slate-500 dark:text-slate-400">กำลังตรวจสอบสิทธิ์ลิงก์เชิญ...</p>
+          </div>
+        ) : inviteRequired && inviteStatus === 'invalid' ? (
+          <div className="space-y-4 py-2 text-center">
+            <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
+              <Lock className="h-7 w-7" />
+            </div>
+            <div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                พื้นที่ส่วนตัว (ต้องเข้าผ่านลิงก์เชิญเท่านั้น)
+              </h2>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                ไม่สามารถสมัครสมาชิกได้หากไม่ได้รับลิงก์เชิญจากเจ้าของเว็บ
+              </p>
+            </div>
+
+            {manualUnlockOpen ? (
+              <div className="space-y-2.5 text-left">
+                <input
+                  type="text"
+                  value={inviteCode}
+                  onChange={(e) => setInviteCode(e.target.value)}
+                  placeholder="วางรหัสเชิญที่ได้รับ"
+                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 font-mono text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
+                />
+                <button
+                  type="button"
+                  onClick={() => verifyInvite(inviteCode.trim())}
+                  className="h-11 w-full rounded-xl bg-indigo-600 text-sm font-bold text-white hover:bg-indigo-500"
+                >
+                  ตรวจสอบรหัสเชิญ
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setManualUnlockOpen(true)}
+                className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+              >
+                มีรหัสเชิญอยู่แล้ว? กดเพื่อกรอกรหัสเชิญ
+              </button>
+            )}
+          </div>
+        ) : (
+        <>
         {inviteRequired && inviteStatus === 'valid' && (
           <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-5 w-5 shrink-0" />
@@ -146,22 +203,7 @@ function RegisterFormContent() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           {inviteRequired && (
-            <div>
-              <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                รหัสเชิญ (Invite Code) *
-              </label>
-              <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  required
-                  value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="กรอกรหัสเชิญจากเจ้าของเว็บ"
-                  className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-base text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
-                />
-              </div>
-            </div>
+            <input type="hidden" value={inviteCode} readOnly />
           )}
 
           <div className="grid gap-4 sm:grid-cols-2">
@@ -291,6 +333,8 @@ function RegisterFormContent() {
             )}
           </button>
         </form>
+        </>
+        )}
 
         <div className="mt-6 border-t border-slate-200/80 pt-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
           มีบัญชีอยู่แล้ว?{' '}
