@@ -18,22 +18,17 @@ interface AuthContextValue {
   loading: boolean;
   configured: boolean;
   isPreviewMode: boolean;
-  enterPreviewMode: (targetRole?: UserRole) => void;
+  enterPreviewMode: () => void;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const PREVIEW_ADMIN_USER = {
-  id: 'preview-admin',
-  email: 'notvca222@gmail.com',
-  user_metadata: { displayName: 'ศิริชัย (Admin)' },
-} as unknown as User;
-
+// Sandboxed Demo User — ALWAYS regular USER role (NEVER Admin)
 const PREVIEW_MEMBER_USER = {
   id: 'preview-member',
-  email: 'notvca222+member@gmail.com',
-  user_metadata: { displayName: 'ศิริชัย' },
+  email: 'demo@myroutine.app',
+  user_metadata: { displayName: 'ผู้ทดลองใช้งาน' },
 } as unknown as User;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -46,17 +41,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const configured = isSupabaseConfigured();
 
   useEffect(() => {
-    if (!configured) {
+    const restorePreviewIfSet = () => {
       if (
         typeof window !== 'undefined' &&
         window.sessionStorage.getItem('my-routine-preview') === '1'
       ) {
-        const savedRole: UserRole =
-          window.sessionStorage.getItem('my-routine-preview-role') === 'ADMIN' ? 'ADMIN' : 'USER';
         setIsPreviewMode(true);
-        setRole(savedRole);
-        setProfileDisplayName(savedRole === 'ADMIN' ? 'ศิริชัย (Admin)' : 'ศิริชัย');
+        setRole('USER');
+        setProfileDisplayName('ผู้ทดลองใช้งาน');
+        return true;
       }
+      return false;
+    };
+
+    if (!configured) {
+      restorePreviewIfSet();
       setLoading(false);
       return;
     }
@@ -66,7 +65,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     supabase.auth.getSession().then(({ data }) => {
       if (!active) return;
-      setSession(data.session ?? null);
+      if (data.session) {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem('my-routine-preview');
+        }
+        setIsPreviewMode(false);
+        setSession(data.session);
+      } else {
+        setSession(null);
+        restorePreviewIfSet();
+      }
       setLoading(false);
     });
 
@@ -74,8 +82,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
-      setSession(nextSession ?? null);
-      if (!nextSession) {
+      if (nextSession) {
+        if (typeof window !== 'undefined') {
+          window.sessionStorage.removeItem('my-routine-preview');
+        }
+        setIsPreviewMode(false);
+        setSession(nextSession);
+      } else {
+        setSession(null);
         setRole('USER');
         setProfileAvatarUrl(null);
       }
@@ -119,15 +133,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const enterPreviewMode = (targetRole: UserRole = 'USER') => {
-    if (configured) return;
+  // Regular User Demo Mode ONLY (Admin demo mode is permanently disabled)
+  const enterPreviewMode = () => {
     if (typeof window !== 'undefined') {
       window.sessionStorage.setItem('my-routine-preview', '1');
-      window.sessionStorage.setItem('my-routine-preview-role', targetRole);
+      window.sessionStorage.removeItem('my-routine-preview-role');
     }
     setIsPreviewMode(true);
-    setRole(targetRole);
-    setProfileDisplayName(targetRole === 'ADMIN' ? 'ศิริชัย (Admin)' : 'ศิริชัย');
+    setRole('USER');
+    setProfileDisplayName('ผู้ทดลองใช้งาน');
   };
 
   const signOut = async () => {
@@ -152,14 +166,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user: isPreviewMode
-          ? role === 'ADMIN'
-            ? PREVIEW_ADMIN_USER
-            : PREVIEW_MEMBER_USER
-          : (session?.user ?? null),
+        user: isPreviewMode ? PREVIEW_MEMBER_USER : (session?.user ?? null),
         session,
-        role,
-        isAdmin: role === 'ADMIN',
+        role: isPreviewMode ? 'USER' : role,
+        isAdmin: isPreviewMode ? false : role === 'ADMIN',
         profileDisplayName,
         profileAvatarUrl,
         updateProfileCache,

@@ -21,7 +21,7 @@ import {
 import { THAI_DAY_FULL_BY_INDEX } from './constants';
 import { getTimezoneClockInfo, shiftDateStr } from './thaiDate';
 
-const STORAGE_KEY = 'my-routine-local-preview-v6';
+const STORAGE_KEY = 'my-routine-local-preview-v7';
 
 interface MockOverride extends RoutineDayOverride {
   routineId: string;
@@ -331,23 +331,23 @@ function buildInitialState(): PreviewState {
 
   const adminUsers: AdminUserRecord[] = [
     {
-      id: 'preview-admin',
-      email: 'notvca222@gmail.com',
-      displayName: 'ศิริชัย (Admin)',
+      id: 'preview-member',
+      email: 'demo@myroutine.app',
+      displayName: 'ผู้ทดลองใช้งาน',
       avatarUrl: null,
-      fullName: 'ศิริชัย โดดลิบ',
-      contactInfo: 'notvca222@gmail.com',
-      registerReason: 'เจ้าของระบบ (Admin หลัก)',
-      role: 'ADMIN',
+      fullName: 'ผู้ทดลองใช้งาน (Demo)',
+      contactInfo: '-',
+      registerReason: 'ทดลองใช้งานระบบ',
+      role: 'USER',
       isActive: true,
       isOnline: true,
       lastSeenAt: iso,
       disabledAt: null,
       disabledReason: null,
       signupIp: '127.0.0.1',
-      signupUserAgent: 'Chrome / Desktop',
+      signupUserAgent: 'Browser / Demo',
       timezone: 'Asia/Bangkok',
-      lineLinked: true,
+      lineLinked: false,
       createdAt: new Date(Date.now() - 14 * 86400000).toISOString(),
       counts: { routines: 4, hourlySlots: 12, dailyLogs: 18 },
     },
@@ -488,7 +488,7 @@ function buildInitialState(): PreviewState {
     adminUsers,
     adminActions,
     tickets,
-    displayName: 'ศิริชัย (Admin)',
+    displayName: 'ผู้ทดลองใช้งาน',
     avatarUrl: null,
     pushDevicesCount: 0,
     timezone: 'Asia/Bangkok',
@@ -919,25 +919,19 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     return res as T;
   }
 
-  // Profile (Respects active Local Preview role: USER vs ADMIN)
+  // Profile (Sandboxed User Demo Mode — ALWAYS USER role, NEVER exposes Admin or real invite code)
   if (pathname === '/api/profile' && method === 'GET') {
-    const previewRole: 'ADMIN' | 'USER' =
-      typeof window !== 'undefined' &&
-      window.sessionStorage.getItem('my-routine-preview-role') === 'ADMIN'
-        ? 'ADMIN'
-        : 'USER';
-    const baseName = state.displayName.replace(/\s*\(Admin\)$/i, '').trim() || 'ศิริชัย';
-    const effectiveDisplayName = previewRole === 'ADMIN' ? `${baseName} (Admin)` : baseName;
+    const safeName = state.displayName.replace(/\s*\(Admin\)$/i, '').trim() || 'ผู้ทดลองใช้งาน';
 
     const res: ProfileResponse = {
       user: {
-        id: previewRole === 'ADMIN' ? 'preview-admin' : 'preview-member',
-        email: previewRole === 'ADMIN' ? 'notvca222@gmail.com' : 'notvca222+member@gmail.com',
-        displayName: effectiveDisplayName,
+        id: 'preview-member',
+        email: 'demo@myroutine.app',
+        displayName: safeName,
         avatarUrl: state.avatarUrl ?? null,
-        fullName: 'ศิริชัย โดดลิบ',
-        contactInfo: 'notvca222@gmail.com',
-        role: previewRole,
+        fullName: 'ผู้ทดลองใช้งาน (Demo)',
+        contactInfo: '-',
+        role: 'USER',
         isActive: true,
         timezone: state.timezone,
         lineLinked: false,
@@ -958,8 +952,8 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       },
       invite: {
         enabled: true,
-        code: 'mr-1667edd232c1',
-        shareUrl: 'http://localhost:3000/register?invite=mr-1667edd232c1',
+        code: null,
+        shareUrl: null,
       },
     };
     return res as T;
@@ -968,12 +962,12 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
   if (pathname === '/api/profile' && method === 'PATCH') {
     if (body.displayName) {
       state.displayName = body.displayName;
-      const me = (state.adminUsers || []).find((u) => u.id === 'preview-admin');
+      const me = (state.adminUsers || []).find((u) => u.id === 'preview-member');
       if (me) me.displayName = body.displayName;
     }
     if (body.avatarUrl !== undefined) {
       state.avatarUrl = body.avatarUrl;
-      const me = (state.adminUsers || []).find((u) => u.id === 'preview-admin');
+      const me = (state.adminUsers || []).find((u) => u.id === 'preview-member');
       if (me) me.avatarUrl = body.avatarUrl;
     }
     if (body.timezone) state.timezone = body.timezone;
@@ -1399,7 +1393,7 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       role: u.role,
       isActive: u.isActive,
       isOnline: u.isActive && u.isOnline,
-      isMe: u.id === 'preview-admin',
+      isMe: u.id === 'preview-member',
       lastSeenAt: u.lastSeenAt,
       createdAt: u.createdAt,
     }));
@@ -1444,11 +1438,11 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       repliedAt: null,
       createdAt: new Date().toISOString(),
       sender: {
-        id: 'preview-admin',
+        id: 'preview-member',
         displayName: state.displayName,
-        fullName: 'ผู้ดูแลระบบหลัก',
-        email: 'admin@myroutine.local',
-        contactInfo: 'LINE: @owner',
+        fullName: 'ผู้ทดลองใช้งาน (Demo)',
+        email: 'demo@myroutine.app',
+        contactInfo: '-',
         isActive: true,
         isOnline: true,
       },
@@ -1461,15 +1455,9 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     } as T;
   }
 
-  // Admin Console Mock APIs (Strictly blocked for regular USER role)
+  // Admin Console Mock APIs are PERMANENTLY blocked in User Demo Mode
   if (pathname.startsWith('/api/admin/')) {
-    const previewRole =
-      typeof window !== 'undefined'
-        ? window.sessionStorage.getItem('my-routine-preview-role')
-        : null;
-    if (previewRole !== 'ADMIN') {
-      throw new Error('หน้านี้สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
-    }
+    throw new Error('โหมดทดลองใช้งานรองรับเฉพาะฝั่งผู้ใช้ทั่วไปเท่านั้น (ไม่มีสิทธิ์ผู้ดูแลระบบ)');
   }
 
   if (pathname === '/api/admin/users' && method === 'GET') {

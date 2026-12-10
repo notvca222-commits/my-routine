@@ -94,9 +94,16 @@ export default function LoginPage() {
 
     if (!isSupabaseConfigured()) {
       setErrorMsg(
-        'ยังไม่ได้เชื่อมต่อ Supabase ในเครื่อง — กดปุ่มโหมดทดลองด้านล่างเพื่อสลับดูหน้าผู้ใช้ทั่วไปและแอดมินได้เลย'
+        portal === 'admin'
+          ? 'ยังไม่ได้เชื่อมต่อฐานข้อมูลจริง (Supabase) — บัญชีแอดมินจะเข้าใช้งานได้หลังเชื่อมต่อ Supabase แล้วเท่านั้น (ไม่มีโหมดทดลองแอดมิน)'
+          : 'ยังไม่ได้เชื่อมต่อฐานข้อมูลจริง (Supabase) — สามารถกดปุ่ม "ทดลองใช้งาน (ผู้ใช้ทั่วไป)" ด้านล่างก่อนได้เลย'
       );
       return;
+    }
+
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.removeItem('my-routine-preview');
+      window.sessionStorage.removeItem('my-routine-preview-role');
     }
 
     setSubmitting(true);
@@ -425,47 +432,30 @@ export default function LoginPage() {
           </form>
         )}
 
-        {/* Local Preview Mode (Shown ONLY before Supabase is connected — lets you test BOTH Member & Admin!) */}
-        {!configured && !awaitingOwnerVerify && (
+        {/* User-Only Demo Mode — Allowed ONLY on the Regular User tab (NEVER on Admin tab!) */}
+        {!awaitingOwnerVerify && !isAdminPortal && (
           <div className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-center">
             <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              โหมดทดลองดูในเครื่อง (ยังไม่ได้เชื่อม Supabase) — เลือกทดลองได้ทั้ง 2 บทบาท:
+              {configured
+                ? 'อยากลองเล่นหน้าเว็บก่อนสมัคร? ทดลองใช้งานฝั่งผู้ใช้ทั่วไปได้เลย (เก็บเฉพาะในเครื่องนี้)'
+                : 'ยังไม่ได้เชื่อมต่อ Supabase ในเครื่อง — กดทดลองใช้งานหน้าผู้ใช้ทั่วไปก่อนได้'}
             </p>
-            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setPortal('member');
-                  enterPreviewMode('USER');
-                  showToast({
-                    message: 'เข้าสู่โหมดทดลองในฐานะ "ผู้ใช้ทั่วไป" (ไม่มีเมนูแอดมิน)',
-                    type: 'info',
-                  });
-                  router.replace('/today');
-                }}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
-              >
-                <Sparkles className="h-4 w-4 shrink-0" />
-                <span>ทดลองหน้าผู้ใช้ทั่วไป</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setPortal('admin');
-                  enterPreviewMode('ADMIN');
-                  showToast({
-                    message: 'เข้าสู่โหมดทดลองในฐานะ "ผู้ดูแลระบบ (Admin)" แล้ว',
-                    type: 'info',
-                  });
-                  router.replace('/admin');
-                }}
-                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-600 px-3 text-xs font-bold text-white transition hover:bg-rose-500"
-              >
-                <ShieldAlert className="h-4 w-4 shrink-0" />
-                <span>ทดลองหน้าแอดมิน</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setPortal('member');
+                enterPreviewMode();
+                showToast({
+                  message: 'เข้าสู่โหมดทดลองใช้งาน (ผู้ใช้ทั่วไป) แล้ว',
+                  type: 'info',
+                });
+                router.replace('/today');
+              }}
+              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-amber-400"
+            >
+              <Sparkles className="h-4 w-4 shrink-0" />
+              <span>ทดลองใช้งาน (ผู้ใช้ทั่วไป)</span>
+            </button>
           </div>
         )}
 

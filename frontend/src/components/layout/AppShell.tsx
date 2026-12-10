@@ -330,10 +330,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
-      {/* Local Preview Banner */}
+      {/* User Demo Mode Banner */}
       {isPreviewMode && (
         <div className="border-b border-amber-500/30 bg-amber-500/15 px-3 py-2 text-center text-[11px] font-semibold leading-snug text-amber-800 dark:text-amber-200 sm:text-xs">
-          โหมดทดลองดูหน้าเว็บ (Local Preview — บันทึกลงเบราว์เซอร์เครื่องนี้) • เชื่อม Supabase เพื่อซิงก์จริง
+          โหมดทดลองใช้งาน (ผู้ใช้ทั่วไป) — ข้อมูลจำลองเก็บเฉพาะในเครื่องนี้ • ออกจากระบบเพื่อเข้าสู่ระบบด้วยบัญชีจริง
         </div>
       )}
 

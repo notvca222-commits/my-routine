@@ -22,8 +22,8 @@ export async function apiFetch<T>(
 ): Promise<T> {
   const { requireAuth = true, headers, ...rest } = options;
 
-  // Local unconfigured preview mode (strictly disabled once Supabase env vars are set)
-  if (requireAuth && !isSupabaseConfigured() && isLocalPreviewActive()) {
+  // Sandboxed User-only Demo Mode (Strictly USER role, localStorage-only, never touches Admin APIs)
+  if (requireAuth && isLocalPreviewActive()) {
     return handlePreviewApi<T>(path, rest);
   }
 
