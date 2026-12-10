@@ -136,6 +136,10 @@ export default function TodayPage() {
     const nextFinanceNote =
       override?.financeNote !== undefined ? override.financeNote : (current?.financeNote ?? null);
 
+    if (override?.activity !== undefined) {
+      setDrafts((prev) => ({ ...prev, [hour]: nextActivity }));
+    }
+
     if (
       current &&
       current.activity === nextActivity &&
@@ -527,14 +531,17 @@ export default function TodayPage() {
                                 type="button"
                                 onMouseDown={(e) => e.preventDefault()}
                                 onClick={() => {
-                                  const nextText = draftVal.trim() ? draftVal : qt.label;
                                   saveSlot(slot.hour, {
-                                    activity: nextText,
+                                    activity: qt.label,
                                     tag: qt.label,
                                     color: qt.color,
                                   });
                                 }}
-                                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                                className={`rounded-xl border px-2.5 py-1 text-xs font-semibold transition active:scale-95 ${
+                                  draftVal.trim() === qt.label
+                                    ? 'border-indigo-500 bg-indigo-50 text-indigo-700 dark:border-indigo-400 dark:bg-indigo-500/20 dark:text-indigo-200'
+                                    : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                                }`}
                               >
                                 + {qt.label}
                               </button>
