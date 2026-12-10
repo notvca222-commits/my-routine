@@ -113,7 +113,11 @@ export default function AdminPage() {
       setUsersData(uRes);
       setTicketsData(tRes);
       if (sRes) setStorageInfo(sRes);
-      if (pRes?.invite?.shareUrl) {
+      if (pRes?.invite?.code && typeof window !== 'undefined') {
+        setInviteShareUrl(
+          `${window.location.origin}/register?invite=${encodeURIComponent(pRes.invite.code)}`
+        );
+      } else if (pRes?.invite?.shareUrl) {
         setInviteShareUrl(pRes.invite.shareUrl);
       }
       const drafts: Record<string, string> = {};
@@ -334,7 +338,7 @@ export default function AdminPage() {
               <Link2 className="h-5 w-5 shrink-0 text-indigo-500" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                  ลิงก์เชิญสำหรับส่งให้เพื่อน
+                  ลิงก์เชิญถาวร (ใช้ได้ตลอด ไม่หมดอายุ)
                 </p>
                 <p className="truncate font-mono text-xs text-slate-600 dark:text-slate-300">
                   {inviteShareUrl}
