@@ -64,14 +64,24 @@ export function TodayOverrideModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="surface-card flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-b-none rounded-t-3xl sm:rounded-3xl">
-        <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    >
+      <div className="surface-card flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-b-none rounded-t-3xl sm:rounded-3xl">
+        {/* Native Mobile Sheet Handle */}
+        <div className="flex justify-center pt-2.5 sm:hidden">
+          <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+        </div>
+
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 px-5 py-3.5 dark:border-slate-800 sm:px-6 sm:py-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-indigo-500">
               ปรับเปลี่ยนเฉพาะวันนี้เท่านั้น
             </p>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+            <h2 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
               เปลี่ยนกิจกรรม & เวลาแจ้งเตือน LINE
             </h2>
           </div>
@@ -79,13 +89,14 @@ export function TodayOverrideModal({
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 overflow-y-auto px-6 py-5">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
           {/* Standard schedule reminder info */}
           <div className="rounded-2xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-xs text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">
             <p>
@@ -231,8 +242,10 @@ export function TodayOverrideModal({
             />
           </label>
 
-          {/* Action Buttons */}
-          <div className="flex flex-wrap gap-2.5 pt-2">
+          </div>
+
+          {/* Sticky Bottom Action Footer with Safe-Area */}
+          <div className="safe-bottom-sheet flex shrink-0 flex-wrap gap-2.5 border-t border-slate-200/80 bg-white/95 px-5 pt-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:px-6 sm:py-4">
             {item.isOverriddenToday && (
               <button
                 type="button"

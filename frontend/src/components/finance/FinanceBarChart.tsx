@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { formatBaht } from './HourlyFinanceBox';
 
 export interface FinanceChartBarItem {
@@ -62,6 +62,17 @@ export function FinanceBarChart({
   emptyMessage = 'ยังไม่มีข้อมูลรายรับรายจ่ายในช่วงเวลานี้',
 }: FinanceBarChartProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!compactScroll || !selectedKey || !scrollContainerRef.current) return;
+    const target = scrollContainerRef.current.querySelector<HTMLElement>(
+      `[data-bar-key="${CSS.escape(selectedKey)}"]`
+    );
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+    }
+  }, [compactScroll, selectedKey]);
 
   const { maxVal, hasAnyData } = useMemo(() => {
     let raw = 0;
@@ -154,7 +165,7 @@ export function FinanceBarChart({
           </div>
 
           {/* Scrollable Bars Area (smooth horizontal scroll for 24-month view on small phones) */}
-          <div className="min-w-0 flex-1 overflow-x-auto pb-1">
+          <div ref={scrollContainerRef} className="min-w-0 flex-1 overflow-x-auto pb-1">
             <div
               className={`relative flex h-52 flex-col justify-end sm:h-60 ${
                 compactScroll
@@ -192,6 +203,7 @@ export function FinanceBarChart({
                   return (
                     <button
                       key={item.key}
+                      data-bar-key={item.key}
                       type="button"
                       onClick={() => onSelect?.(item.key)}
                       onMouseEnter={() => setHoveredKey(item.key)}
@@ -258,6 +270,12 @@ export function FinanceBarChart({
             </div>
           </div>
         </div>
+
+        {compactScroll && (
+          <p className="mt-2 text-center text-[11px] font-medium text-slate-400 sm:hidden">
+            ← ปัดซ้าย–ขวาเพื่อดูกราฟครบ 24 เดือน →
+          </p>
+        )}
       </div>
     </div>
   );

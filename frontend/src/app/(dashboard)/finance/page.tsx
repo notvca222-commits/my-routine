@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowDownCircle,
@@ -66,6 +66,15 @@ export default function FinancePage() {
   const [dayData, setDayData] = useState<HourlyDayResponse | null>(null);
   const [loadingDay, setLoadingDay] = useState(true);
   const [showAll24Hours, setShowAll24Hours] = useState(false);
+  const inspectorRef = useRef<HTMLElement | null>(null);
+
+  const scrollToInspectorOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && inspectorRef.current) {
+      window.setTimeout(() => {
+        inspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
 
   const inspectedDate = activeTab === '7days' ? selected7Date : selected2YDate;
 
@@ -435,35 +444,15 @@ export default function FinancePage() {
       {/* ===================================================================== */}
       {activeTab === '7days' && (
         <div className="space-y-6 animate-fade-up">
-          {/* 7-Day KPI Summary Cards */}
-          <section className="grid grid-cols-3 gap-2 sm:gap-3">
-            <div className="surface-card border-emerald-500/25 p-3 sm:p-4">
-              <p className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 sm:text-xs">
-                <ArrowUpCircle className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-                <span className="truncate">รายรับ 7 วัน</span>
-              </p>
-              <p className="mt-1 truncate font-mono text-lg font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-2xl">
-                +{formatBaht(data7Days?.totals.income ?? 0)}
-              </p>
-            </div>
-
-            <div className="surface-card border-rose-500/25 p-3 sm:p-4">
-              <p className="flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 sm:text-xs">
-                <ArrowDownCircle className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-                <span className="truncate">รายจ่าย 7 วัน</span>
-              </p>
-              <p className="mt-1 truncate font-mono text-lg font-extrabold tabular-nums text-rose-600 dark:text-rose-400 sm:text-2xl">
-                -{formatBaht(data7Days?.totals.expense ?? 0)}
-              </p>
-            </div>
-
-            <div className="surface-card border-indigo-500/25 p-3 sm:p-4">
-              <p className="flex items-center gap-1 text-[11px] font-bold text-indigo-600 dark:text-indigo-400 sm:text-xs">
-                <TrendingUp className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
-                <span className="truncate">สุทธิ 7 วัน</span>
+          {/* 7-Day KPI Summary Cards (Anti-Truncate Layout on Mobile) */}
+          <section className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-3">
+            <div className="surface-card col-span-2 border-indigo-500/25 p-3.5 sm:col-span-1 sm:order-3 sm:p-4">
+              <p className="flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                <TrendingUp className="h-4 w-4 shrink-0" />
+                <span>คงเหลือสุทธิ 7 วัน</span>
               </p>
               <p
-                className={`mt-1 truncate font-mono text-lg font-extrabold tabular-nums sm:text-2xl ${
+                className={`mt-1 font-mono text-2xl font-extrabold tabular-nums sm:text-2xl ${
                   (data7Days?.totals.net ?? 0) >= 0
                     ? 'text-emerald-600 dark:text-emerald-400'
                     : 'text-rose-600 dark:text-rose-400'
@@ -471,6 +460,26 @@ export default function FinancePage() {
               >
                 {(data7Days?.totals.net ?? 0) >= 0 ? '+' : '-'}
                 {formatBaht(data7Days?.totals.net ?? 0)}
+              </p>
+            </div>
+
+            <div className="surface-card border-emerald-500/25 p-3.5 sm:order-1 sm:p-4">
+              <p className="flex items-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                <ArrowUpCircle className="h-4 w-4 shrink-0" />
+                <span>รายรับ 7 วัน</span>
+              </p>
+              <p className="mt-1 font-mono text-lg font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-2xl">
+                +{formatBaht(data7Days?.totals.income ?? 0)}
+              </p>
+            </div>
+
+            <div className="surface-card border-rose-500/25 p-3.5 sm:order-2 sm:p-4">
+              <p className="flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
+                <ArrowDownCircle className="h-4 w-4 shrink-0" />
+                <span>รายจ่าย 7 วัน</span>
+              </p>
+              <p className="mt-1 font-mono text-lg font-extrabold tabular-nums text-rose-600 dark:text-rose-400 sm:text-2xl">
+                -{formatBaht(data7Days?.totals.expense ?? 0)}
               </p>
             </div>
           </section>
@@ -517,7 +526,10 @@ export default function FinancePage() {
                     <button
                       key={d.date}
                       type="button"
-                      onClick={() => setSelected7Date(d.date)}
+                      onClick={() => {
+                        setSelected7Date(d.date);
+                        scrollToInspectorOnMobile();
+                      }}
                       className={`relative flex min-h-[78px] flex-col items-center justify-center rounded-2xl border px-1.5 py-2 transition-all active:scale-95 ${getFinanceDayTileStyle(
                         d.income,
                         d.expense,
@@ -575,29 +587,13 @@ export default function FinancePage() {
                 สรุปรวม 2 ปี ({(data2Years?.availableYears?.[0] ?? selectedYear - 1) + 543} –{' '}
                 {(data2Years?.availableYears?.[1] ?? selectedYear) + 543})
               </p>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-emerald-500/10 p-2.5">
-                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                    รายรับรวม
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-base">
-                    +{formatBaht(data2Years?.totals2Years.income ?? 0)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-rose-500/10 p-2.5">
-                  <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                    รายจ่ายรวม
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums text-rose-600 dark:text-rose-400 sm:text-base">
-                    -{formatBaht(data2Years?.totals2Years.expense ?? 0)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-slate-800/80">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="col-span-2 rounded-xl bg-slate-100 p-3 dark:bg-slate-800/80 sm:col-span-1 sm:order-3 sm:p-2.5">
                   <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-                    คงเหลือสุทธิ
+                    คงเหลือสุทธิ 2 ปี
                   </p>
                   <p
-                    className={`mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums sm:text-base ${
+                    className={`mt-0.5 font-mono text-lg font-extrabold tabular-nums sm:text-base ${
                       (data2Years?.totals2Years.net ?? 0) >= 0
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-rose-600 dark:text-rose-400'
@@ -605,6 +601,22 @@ export default function FinancePage() {
                   >
                     {(data2Years?.totals2Years.net ?? 0) >= 0 ? '+' : '-'}
                     {formatBaht(data2Years?.totals2Years.net ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-emerald-500/10 p-2.5 sm:order-1">
+                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    รายรับรวม
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-base">
+                    +{formatBaht(data2Years?.totals2Years.income ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-rose-500/10 p-2.5 sm:order-2">
+                  <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                    รายจ่ายรวม
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-rose-600 dark:text-rose-400 sm:text-base">
+                    -{formatBaht(data2Years?.totals2Years.expense ?? 0)}
                   </p>
                 </div>
               </div>
@@ -615,29 +627,13 @@ export default function FinancePage() {
               <p className="text-xs font-extrabold uppercase tracking-wider text-violet-600 dark:text-violet-400">
                 สรุปเฉพาะปีที่เลือก — ปี {selectedYear + 543} ({selectedYear})
               </p>
-              <div className="grid grid-cols-3 gap-2">
-                <div className="rounded-xl bg-emerald-500/10 p-2.5">
-                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
-                    รายรับปีนี้
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-base">
-                    +{formatBaht(data2Years?.totalsSelectedYear.income ?? 0)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-rose-500/10 p-2.5">
-                  <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
-                    รายจ่ายปีนี้
-                  </p>
-                  <p className="mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums text-rose-600 dark:text-rose-400 sm:text-base">
-                    -{formatBaht(data2Years?.totalsSelectedYear.expense ?? 0)}
-                  </p>
-                </div>
-                <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-slate-800/80">
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <div className="col-span-2 rounded-xl bg-slate-100 p-3 dark:bg-slate-800/80 sm:col-span-1 sm:order-3 sm:p-2.5">
                   <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                     สุทธิปีนี้
                   </p>
                   <p
-                    className={`mt-0.5 truncate font-mono text-sm font-extrabold tabular-nums sm:text-base ${
+                    className={`mt-0.5 font-mono text-lg font-extrabold tabular-nums sm:text-base ${
                       (data2Years?.totalsSelectedYear.net ?? 0) >= 0
                         ? 'text-emerald-600 dark:text-emerald-400'
                         : 'text-rose-600 dark:text-rose-400'
@@ -645,6 +641,22 @@ export default function FinancePage() {
                   >
                     {(data2Years?.totalsSelectedYear.net ?? 0) >= 0 ? '+' : '-'}
                     {formatBaht(data2Years?.totalsSelectedYear.net ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-emerald-500/10 p-2.5 sm:order-1">
+                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    รายรับปีนี้
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-emerald-600 dark:text-emerald-400 sm:text-base">
+                    +{formatBaht(data2Years?.totalsSelectedYear.income ?? 0)}
+                  </p>
+                </div>
+                <div className="rounded-xl bg-rose-500/10 p-2.5 sm:order-2">
+                  <p className="text-[11px] font-semibold text-rose-700 dark:text-rose-300">
+                    รายจ่ายปีนี้
+                  </p>
+                  <p className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-rose-600 dark:text-rose-400 sm:text-base">
+                    -{formatBaht(data2Years?.totalsSelectedYear.expense ?? 0)}
                   </p>
                 </div>
               </div>
@@ -834,16 +846,16 @@ export default function FinancePage() {
               </div>
 
               {loading2Years && !data2Years ? (
-                <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
-                  {Array.from({ length: 14 }).map((_, i) => (
+                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-7 sm:gap-2.5">
+                  {Array.from({ length: 15 }).map((_, i) => (
                     <div
                       key={i}
-                      className="h-[72px] animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70"
+                      className="h-[64px] animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 sm:h-[72px]"
                     />
                   ))}
                 </div>
               ) : (
-                <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
+                <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-7 sm:gap-2.5">
                   {(data2Years?.daysSummary ?? []).map((d) => {
                     const isSelected = d.date === selected2YDate;
                     const hasMoney = d.income > 0 || d.expense > 0;
@@ -851,8 +863,11 @@ export default function FinancePage() {
                       <button
                         key={d.date}
                         type="button"
-                        onClick={() => setSelected2YDate(d.date)}
-                        className={`relative flex min-h-[72px] flex-col items-center justify-center rounded-2xl border px-1.5 py-2 transition-all active:scale-95 ${getFinanceDayTileStyle(
+                        onClick={() => {
+                          setSelected2YDate(d.date);
+                          scrollToInspectorOnMobile();
+                        }}
+                        className={`relative flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-1 py-1.5 transition-all active:scale-95 sm:min-h-[72px] sm:px-1.5 sm:py-2 ${getFinanceDayTileStyle(
                           d.income,
                           d.expense,
                           isSelected,
@@ -900,7 +915,7 @@ export default function FinancePage() {
       {/* ===================================================================== */}
       {/* SELECTED DAY HOURLY FINANCE INSPECTOR & RETROACTIVE EDITOR            */}
       {/* ===================================================================== */}
-      <section className="surface-card p-5 sm:p-6">
+      <section ref={inspectorRef} className="surface-card scroll-mt-20 p-4 sm:p-6">
         <div className="mb-5 flex flex-col gap-4 border-b border-slate-200/80 pb-5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">

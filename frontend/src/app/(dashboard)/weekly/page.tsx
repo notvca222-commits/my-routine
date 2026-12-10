@@ -79,12 +79,12 @@ export default function WeeklyPage() {
       </div>
 
       {/* Weekly Workload Bar Summary + Big Day Tabs */}
-      <section className="surface-card p-5">
+      <section className="surface-card p-3.5 sm:p-5">
         <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
           เลือกดูวันในสัปดาห์ (แตะแท็บหรือแท่งกราฟได้เลย)
         </p>
 
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
           {THAI_DAYS.map((d) => {
             const group = data?.days.find((g) => g.dayOfWeek === d.value);
             const count = group?.count ?? 0;
@@ -140,7 +140,7 @@ export default function WeeklyPage() {
 
       {/* Selected Day Preview List */}
       {currentDayGroup && (
-        <section className="surface-card p-5 sm:p-6">
+        <section className="surface-card p-4 sm:p-6">
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 pb-4 dark:border-slate-800">
             <div>
               <div className="flex items-center gap-2">
@@ -180,14 +180,14 @@ export default function WeeklyPage() {
               </Link>
             </div>
           ) : (
-            <div className="relative space-y-3 before:absolute before:bottom-4 before:left-5 before:top-4 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800">
+            <div className="relative space-y-3 before:absolute before:bottom-4 before:left-2.5 before:top-4 before:w-0.5 before:bg-slate-200 dark:before:bg-slate-800 sm:before:left-5">
               {currentDayGroup.items.map((item) => (
-                <div key={item.id} className="relative pl-12">
+                <div key={item.id} className="relative pl-7 sm:pl-12">
                   <div
-                    className="absolute left-2.5 top-5 flex h-5 w-5 items-center justify-center rounded-full ring-4 ring-white dark:ring-slate-900"
+                    className="absolute left-0.5 top-5 flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-white dark:ring-slate-900 sm:left-2.5 sm:h-5 sm:w-5"
                     style={{ backgroundColor: item.color }}
                   />
-                  <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 transition hover:border-indigo-400/60 dark:border-slate-800 dark:bg-slate-950/50">
+                  <div className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 transition hover:border-indigo-400/60 dark:border-slate-800 dark:bg-slate-950/50 sm:p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-mono text-sm font-bold tabular-nums text-indigo-600 dark:text-indigo-400">

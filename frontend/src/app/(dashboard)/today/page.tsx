@@ -263,32 +263,34 @@ export default function TodayPage() {
         onJumpToCurrentHour={handleJumpToCurrentHour}
       />
 
-      {/* Mobile & iPad Portrait Section Switcher (Hidden on Desktop/iPad Landscape where both sit side-by-side) */}
-      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 lg:hidden">
-        <button
-          type="button"
-          onClick={() => setMobileSection('activities')}
-          className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:h-12 sm:text-sm ${
-            mobileSection === 'activities'
-              ? 'bg-indigo-600 text-white shadow-glow'
-              : 'text-slate-600 dark:text-slate-300'
-          }`}
-        >
-          <ListChecks className="h-4 w-4 shrink-0" />
-          <span className="truncate">กิจกรรมวันนี้ ({todayActivities?.summary.totalCount ?? 0})</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobileSection('hourly')}
-          className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:h-12 sm:text-sm ${
-            mobileSection === 'hourly'
-              ? 'bg-indigo-600 text-white shadow-glow'
-              : 'text-slate-600 dark:text-slate-300'
-          }`}
-        >
-          <Clock className="h-4 w-4 shrink-0" />
-          <span className="truncate">สล็อต 00:00–24:00</span>
-        </button>
+      {/* Sticky Mobile & iPad Portrait Section Switcher */}
+      <div className="sticky top-14 z-30 -mx-3 bg-slate-50/90 px-3 py-1.5 backdrop-blur-md dark:bg-[#070b14]/90 sm:top-16 lg:hidden">
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
+          <button
+            type="button"
+            onClick={() => setMobileSection('activities')}
+            className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:h-12 sm:text-sm ${
+              mobileSection === 'activities'
+                ? 'bg-indigo-600 text-white shadow-glow'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <ListChecks className="h-4 w-4 shrink-0" />
+            <span className="truncate">กิจกรรมวันนี้ ({todayActivities?.summary.totalCount ?? 0})</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobileSection('hourly')}
+            className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:h-12 sm:text-sm ${
+              mobileSection === 'hourly'
+                ? 'bg-indigo-600 text-white shadow-glow'
+                : 'text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            <Clock className="h-4 w-4 shrink-0" />
+            <span className="truncate">สล็อต 00:00–24:00</span>
+          </button>
+        </div>
       </div>
 
       {/* Responsive Grid: Stacked with toggle on Phone/iPad Portrait, 2-Column Bento on iPad Landscape/Laptop/Desktop */}
@@ -313,33 +315,44 @@ export default function TodayPage() {
             mobileSection === 'hourly' ? 'block' : 'hidden lg:block'
           }`}
         >
-          {/* Today's Cashflow Summary Strip */}
-          <div className="surface-card flex flex-wrap items-center justify-between gap-2.5 p-3.5">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-              <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/12 px-2.5 py-1.5 font-mono text-emerald-700 dark:text-emerald-300">
-                <ArrowUpCircle className="h-3.5 w-3.5" />
-                รับ +{formatBaht(todayIncome)}
+          {/* Today's Cashflow Summary Strip (Balanced Grid on Mobile, Compact Bar on Desktop) */}
+          <div className="surface-card flex flex-col gap-2.5 p-3.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <div className="grid grid-cols-3 gap-1.5 text-center text-[11px] font-bold sm:flex sm:flex-wrap sm:items-center sm:gap-2 sm:text-left sm:text-xs">
+              <span className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-emerald-500/12 px-2 py-1.5 font-mono text-emerald-700 dark:text-emerald-300 sm:flex-row sm:gap-1 sm:px-2.5">
+                <span className="inline-flex items-center gap-1 font-sans text-[10px] opacity-80 sm:text-xs">
+                  <ArrowUpCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                  รับ
+                </span>
+                <span className="tabular-nums">+{formatBaht(todayIncome)}</span>
               </span>
-              <span className="inline-flex items-center gap-1 rounded-xl bg-rose-500/12 px-2.5 py-1.5 font-mono text-rose-600 dark:text-rose-300">
-                <ArrowDownCircle className="h-3.5 w-3.5" />
-                จ่าย -{formatBaht(todayExpense)}
+              <span className="flex flex-col items-center justify-center gap-0.5 rounded-xl bg-rose-500/12 px-2 py-1.5 font-mono text-rose-600 dark:text-rose-300 sm:flex-row sm:gap-1 sm:px-2.5">
+                <span className="inline-flex items-center gap-1 font-sans text-[10px] opacity-80 sm:text-xs">
+                  <ArrowDownCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                  จ่าย
+                </span>
+                <span className="tabular-nums">-{formatBaht(todayExpense)}</span>
               </span>
               <span
-                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono ${
+                className={`flex flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 font-mono sm:flex-row sm:gap-1 sm:px-2.5 ${
                   todayNet >= 0
                     ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
                     : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                 }`}
               >
-                <Wallet className="h-3.5 w-3.5" />
-                สุทธิ {todayNet >= 0 ? '+' : '-'}
-                {formatBaht(todayNet)}
+                <span className="inline-flex items-center gap-1 font-sans text-[10px] opacity-80 sm:text-xs">
+                  <Wallet className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+                  สุทธิ
+                </span>
+                <span className="tabular-nums">
+                  {todayNet >= 0 ? '+' : '-'}
+                  {formatBaht(todayNet)}
+                </span>
               </span>
             </div>
 
             <Link
               href="/finance"
-              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500"
+              className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500 sm:h-9 sm:w-auto"
             >
               <BarChart3 className="h-3.5 w-3.5" />
               <span>ดูกราฟ 7 วัน / 2 ปี</span>

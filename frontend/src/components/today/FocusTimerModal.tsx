@@ -56,8 +56,16 @@ export function FocusTimerModal({ routine, onClose, onComplete }: FocusTimerModa
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-      <div className="surface-card relative w-full max-w-md p-6 animate-fade-up">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    >
+      <div className="surface-card safe-bottom-sheet relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-b-none rounded-t-3xl px-5 pt-3 animate-fade-up sm:rounded-3xl sm:p-6">
+        <div className="mb-3 flex justify-center sm:hidden">
+          <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+        </div>
         <button
           type="button"
           onClick={onClose}

@@ -119,10 +119,20 @@ export function RoutineFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-      <div className="surface-card flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-b-none rounded-t-3xl sm:rounded-3xl">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !saving) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+    >
+      <div className="surface-card flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-b-none rounded-t-3xl sm:rounded-3xl">
+        {/* Native Mobile Sheet Handle */}
+        <div className="flex justify-center pt-2.5 sm:hidden">
+          <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+        </div>
+
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-slate-200/80 px-6 py-4 dark:border-slate-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-200/80 px-5 py-3.5 dark:border-slate-800 sm:px-6 sm:py-4">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             {initialRoutine ? 'แก้ไขกิจกรรม' : 'เพิ่มกิจกรรมใหม่'}
           </h2>
@@ -130,14 +140,15 @@ export function RoutineFormModal({
             type="button"
             onClick={onClose}
             aria-label="ปิดฟอร์ม"
-            className="rounded-xl p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="flex h-9 w-9 items-center justify-center rounded-xl text-slate-400 transition hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* Scrollable Form */}
-        <form onSubmit={handleSubmit} className="space-y-5 overflow-y-auto px-6 py-5">
+        {/* Scrollable Form Body + Sticky Bottom Action Footer */}
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5">
           {error && (
             <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-300">
               {error}
@@ -442,8 +453,10 @@ export function RoutineFormModal({
             )}
           </div>
 
-          {/* Submit */}
-          <div className="flex gap-3 pt-2">
+          </div>
+
+          {/* Sticky Bottom Action Bar with iPhone Safe-Area */}
+          <div className="safe-bottom-sheet flex shrink-0 gap-3 border-t border-slate-200/80 bg-white/95 px-5 pt-3 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:px-6 sm:py-4">
             <button
               type="button"
               onClick={onClose}

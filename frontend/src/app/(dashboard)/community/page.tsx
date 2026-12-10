@@ -243,45 +243,50 @@ export default function CommunityPage() {
         )}
       </section>
 
-      {/* Big 3-Tab Switcher */}
-      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 sm:grid-cols-3">
+      {/* Compact Horizontal 3-Tab Switcher (Works cleanly on Mobile 360px & Desktop) */}
+      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80">
         <button
           type="button"
           onClick={() => setActiveTab('report')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-bold transition-all sm:h-12 sm:gap-2 sm:text-sm ${
             activeTab === 'report'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
           }`}
         >
-          <MessageSquareWarning className="h-4 w-4" />
-          <span>แจ้งปัญหา / ร้องเรียน</span>
+          <MessageSquareWarning className="h-4 w-4 shrink-0" />
+          <span className="truncate sm:hidden">แจ้งปัญหา</span>
+          <span className="hidden sm:inline">แจ้งปัญหา / ร้องเรียน</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('logs')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-bold transition-all sm:h-12 sm:gap-2 sm:text-sm ${
             activeTab === 'logs'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
           }`}
         >
-          <ShieldCheck className="h-4 w-4" />
-          <span>บันทึกการทำงานแอดมิน ({data?.adminActions.length ?? 0})</span>
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span className="truncate sm:hidden">Log ({data?.adminActions.length ?? 0})</span>
+          <span className="hidden sm:inline">
+            บันทึกการทำงานแอดมิน ({data?.adminActions.length ?? 0})
+          </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('members')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-bold transition-all sm:h-12 sm:gap-2 sm:text-sm ${
             activeTab === 'members'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
           }`}
         >
-          <Users className="h-4 w-4" />
-          <span>ผู้ใช้ทั้งหมด ({data?.stats.totalUsers ?? 0})</span>
+          <Users className="h-4 w-4 shrink-0" />
+          <span className="truncate sm:hidden">ผู้ใช้ ({data?.stats.totalUsers ?? 0})</span>
+          <span className="hidden sm:inline">ผู้ใช้ทั้งหมด ({data?.stats.totalUsers ?? 0})</span>
         </button>
       </div>
 

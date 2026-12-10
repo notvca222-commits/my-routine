@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarCheck2,
   Check,
@@ -42,6 +42,15 @@ export default function HistoryPage() {
   const [drafts, setDrafts] = useState<Record<number, string>>({});
   const [loadingOverview, setLoadingOverview] = useState(true);
   const [loadingDay, setLoadingDay] = useState(true);
+  const inspectorRef = useRef<HTMLElement | null>(null);
+
+  const scrollToInspectorOnMobile = () => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768 && inspectorRef.current) {
+      window.setTimeout(() => {
+        inspectorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+    }
+  };
 
   // Sync today's date cleanly when user switches Time Zone
   useEffect(() => {
@@ -445,24 +454,27 @@ export default function HistoryPage() {
           </div>
 
           {loadingOverview && !overview ? (
-            <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
-              {Array.from({ length: 14 }).map((_, i) => (
+            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-7 sm:gap-2.5">
+              {Array.from({ length: 15 }).map((_, i) => (
                 <div
                   key={i}
-                  className="h-[70px] animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70"
+                  className="h-[64px] animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/70 sm:h-[70px]"
                 />
               ))}
             </div>
           ) : (
-            <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
+            <div className="grid grid-cols-5 gap-1.5 sm:grid-cols-7 sm:gap-2.5">
               {(overview?.daysSummary ?? []).map((d) => {
                 const isSelected = d.date === selectedDate;
                 return (
                   <button
                     key={d.date}
                     type="button"
-                    onClick={() => setSelectedDate(d.date)}
-                    className={`relative flex min-h-[70px] flex-col items-center justify-center rounded-2xl border px-2 py-2 transition-all active:scale-95 ${getDayTileStyle(
+                    onClick={() => {
+                      setSelectedDate(d.date);
+                      scrollToInspectorOnMobile();
+                    }}
+                    className={`relative flex min-h-[64px] flex-col items-center justify-center rounded-2xl border px-1 py-1.5 transition-all active:scale-95 sm:min-h-[70px] sm:px-2 sm:py-2 ${getDayTileStyle(
                       d.filledHours,
                       d.doneHours,
                       isSelected,
@@ -502,7 +514,7 @@ export default function HistoryPage() {
       </section>
 
       {/* SELECTED DAY 24-HOUR HISTORY INSPECTOR */}
-      <section className="surface-card p-5 sm:p-6">
+      <section ref={inspectorRef} className="surface-card scroll-mt-20 p-4 sm:p-6">
         <div className="mb-5 flex flex-col gap-4 border-b border-slate-200/80 pb-5 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2">

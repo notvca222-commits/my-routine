@@ -7,11 +7,30 @@
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
     overflow-x: clip;
+    overscroll-behavior-x: none;
   }
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased transition-colors duration-200 dark:bg-[#070b14] dark:text-slate-100;
     overflow-x: clip;
+    overscroll-behavior-x: none;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+}
+
+/* Prevent iOS Safari automatic zoom when tapping inputs on mobile (<640px) */
+@media (max-width: 639px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  select,
+  textarea {
+    font-size: 16px;
   }
 }
 
@@ -31,4 +50,8 @@
 
 .safe-bottom {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+.safe-bottom-sheet {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
 }

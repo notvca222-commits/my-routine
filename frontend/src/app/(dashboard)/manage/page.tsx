@@ -37,6 +37,8 @@ function ManagePageContent() {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [saving, setSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Routine | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [overlaps, setOverlaps] = useState<OverlapWarning[]>([]);
 
   useEffect(() => {
@@ -132,22 +134,23 @@ function ManagePageContent() {
     }
   };
 
-  const handleDelete = async (routine: Routine) => {
-    const ok = window.confirm(
-      `ต้องการลบ "${routine.title}" ใช่ไหม?\n(ประวัติการติ๊กในวันที่ผ่านมาจะยังคงถูกเก็บไว้ครบถ้วน)`
-    );
-    if (!ok) return;
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    setDeleting(true);
     try {
-      const res = await apiFetch<{ message: string }>(`/api/routines/${routine.id}`, {
+      const res = await apiFetch<{ message: string }>(`/api/routines/${deleteTarget.id}`, {
         method: 'DELETE',
       });
       showToast({ message: res.message, type: 'success' });
+      setDeleteTarget(null);
       await loadRoutines();
     } catch (err) {
       showToast({
         message: err instanceof ApiError ? err.message : 'ลบกิจกรรมไม่สำเร็จ',
         type: 'error',
       });
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -376,35 +379,37 @@ function ManagePageContent() {
                       </div>
                     </div>
 
-                    {/* Action Buttons */}
-                    <div className="flex shrink-0 items-center gap-2">
+                    {/* Action Buttons (Balanced 3-Button Row with Clear Labels on Mobile) */}
+                    <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:items-center">
                       <button
                         type="button"
                         onClick={() => handleOpenEdit(r)}
-                        className="flex h-10 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:px-3.5"
                       >
-                        <Edit3 className="h-4 w-4" />
+                        <Edit3 className="h-4 w-4 shrink-0" />
                         <span>แก้ไข</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => handleArchiveToggle(r)}
                         title={r.isArchived ? 'เปิดใช้งานอีกครั้ง' : 'พักชั่วคราว'}
-                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:border-amber-400 hover:text-amber-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 transition hover:border-amber-400 hover:text-amber-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 sm:w-10 sm:px-0"
                       >
                         {r.isArchived ? (
-                          <RotateCcw className="h-4 w-4" />
+                          <RotateCcw className="h-4 w-4 shrink-0" />
                         ) : (
-                          <Archive className="h-4 w-4" />
+                          <Archive className="h-4 w-4 shrink-0" />
                         )}
+                        <span className="sm:hidden">{r.isArchived ? 'เปิดใช้' : 'พักไว้'}</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDelete(r)}
+                        onClick={() => setDeleteTarget(r)}
                         title="ลบกิจกรรม"
-                        className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 transition hover:border-rose-400 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
+                        className="flex h-10 items-center justify-center gap-1.5 rounded-xl border border-rose-500/25 bg-rose-500/5 px-3 text-xs font-semibold text-rose-600 transition hover:border-rose-400 hover:bg-rose-50 dark:border-rose-500/30 dark:bg-rose-950/20 dark:text-rose-400 dark:hover:bg-rose-950/40 sm:w-10 sm:border-slate-200 sm:bg-white sm:px-0 sm:text-slate-500 dark:sm:border-slate-700 dark:sm:bg-slate-900 dark:sm:text-slate-400"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-4 w-4 shrink-0" />
+                        <span className="sm:hidden">ลบ</span>
                       </button>
                     </div>
                   </div>
@@ -422,6 +427,57 @@ function ManagePageContent() {
         onClose={() => setModalOpen(false)}
         onSubmit={handleSubmitForm}
       />
+
+      {/* Native-Style Delete Confirmation Bottom Sheet (Replaces window.confirm) */}
+      {deleteTarget && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deleting) setDeleteTarget(null);
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <div className="surface-card safe-bottom-sheet w-full max-w-md rounded-b-none rounded-t-3xl px-5 pt-3 animate-fade-up sm:rounded-3xl sm:p-6">
+            <div className="mb-3 flex justify-center sm:hidden">
+              <span className="h-1.5 w-10 rounded-full bg-slate-300 dark:bg-slate-700" />
+            </div>
+            <div className="flex items-start gap-3">
+              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  ยืนยันการลบกิจกรรม
+                </h3>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">
+                  ต้องการลบ <strong>&ldquo;{deleteTarget.title}&rdquo;</strong> ออกจากตารางใช่ไหม?
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  ประวัติการติ๊กในวันที่ผ่านมาทั้งหมดจะยังคงถูกเก็บไว้ครบถ้วนครับ
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-5 grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                className="h-12 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="h-12 rounded-xl bg-rose-600 text-sm font-bold text-white shadow-sm hover:bg-rose-500 disabled:opacity-60"
+              >
+                {deleting ? 'กำลังลบ...' : 'ลบกิจกรรม'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

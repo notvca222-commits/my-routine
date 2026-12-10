@@ -105,7 +105,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip pb-24 md:pb-12">
+    <div className="relative min-h-screen overflow-x-clip pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12">
       {/* Ambient Background Glow */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-40 left-1/2 h-96 w-[44rem] -translate-x-1/2 rounded-full bg-indigo-500/12 blur-3xl dark:bg-indigo-600/15" />
@@ -333,7 +333,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* User Demo Mode Banner */}
       {isPreviewMode && (
         <div className="border-b border-amber-500/30 bg-amber-500/15 px-3 py-2 text-center text-[11px] font-semibold leading-snug text-amber-800 dark:text-amber-200 sm:text-xs">
-          โหมดทดลองใช้งาน (ผู้ใช้ทั่วไป) — ข้อมูลจำลองเก็บเฉพาะในเครื่องนี้ • ออกจากระบบเพื่อเข้าสู่ระบบด้วยบัญชีจริง
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+            <span>โหมดทดลองใช้งาน (ผู้ใช้ทั่วไป) • เก็บข้อมูลเฉพาะเครื่องนี้</span>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="rounded-lg bg-amber-600/20 px-2 py-0.5 text-[11px] font-bold text-amber-900 underline-offset-2 hover:bg-amber-600/30 dark:bg-amber-400/20 dark:text-amber-100"
+            >
+              เข้าสู่ระบบบัญชีจริง
+            </button>
+          </div>
         </div>
       )}
 
