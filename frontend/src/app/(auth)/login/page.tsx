@@ -237,7 +237,7 @@ export default function LoginPage() {
   const isAdminPortal = portal === 'admin';
 
   return (
-    <div className="relative flex min-h-screen items-center justify-center px-4 py-10">
+    <div className="safe-top safe-bottom relative flex min-h-[100dvh] items-center justify-center px-4 py-8">
       <div className="surface-card w-full max-w-md p-6 sm:p-8">
         <div className="mb-5 flex flex-col items-center text-center">
           <BrandLogo className="mb-3 h-16 w-16 shadow-sm" />

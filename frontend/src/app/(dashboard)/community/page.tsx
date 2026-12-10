@@ -901,7 +901,7 @@ export default function CommunityPage() {
               type="button"
               onClick={() => setLightboxImage(null)}
               aria-label="ปิดรูปภาพ"
-              className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 text-white hover:bg-rose-600"
+              className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-full bg-slate-950/75 text-white hover:bg-rose-600"
             >
               <X className="h-5 w-5" />
             </button>

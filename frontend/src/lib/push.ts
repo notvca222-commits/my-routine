@@ -24,7 +24,9 @@ export function isPushSupported(): boolean {
 export function isIosSafariNotInstalled(): boolean {
   if (typeof window === 'undefined') return false;
   const ua = window.navigator.userAgent;
-  const isIos = /iPad|iPhone|iPod/.test(ua);
+  const isIos =
+    /iPad|iPhone|iPod/.test(ua) ||
+    (window.navigator.platform === 'MacIntel' && window.navigator.maxTouchPoints > 1);
   const isStandalone =
     window.matchMedia('(display-mode: standalone)').matches ||
     Boolean((window.navigator as unknown as { standalone?: boolean }).standalone);

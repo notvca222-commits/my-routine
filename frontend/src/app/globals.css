@@ -32,8 +32,8 @@
   }
 }
 
-/* Prevent iOS Safari automatic zoom when tapping inputs on mobile (<640px) */
-@media (max-width: 639px) {
+/* Prevent iOS/iPadOS Safari automatic zoom when tapping inputs on touch devices */
+@media (max-width: 639px), (hover: none) and (pointer: coarse) {
   input:not([type='checkbox']):not([type='radio']):not([type='range']),
   select,
   textarea {
@@ -53,6 +53,10 @@
 /* Crisp Japanese Stationery Sheet Card (Clean border, zero heavy neon blur) */
 .surface-card {
   @apply rounded-2xl border border-[#e3ddd3] bg-[#fffefb]/95 shadow-[0_1px_3px_rgba(28,45,74,0.05)] backdrop-blur-sm dark:border-[#213048] dark:bg-[#121c2d]/95 dark:shadow-[0_1px_3px_rgba(0,0,0,0.35)];
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top);
 }
 
 .safe-bottom {

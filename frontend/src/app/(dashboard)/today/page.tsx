@@ -264,7 +264,7 @@ export default function TodayPage() {
       />
 
       {/* Sticky Mobile & iPad Portrait Section Switcher */}
-      <div className="sticky top-14 z-30 -mx-3 bg-[#f7f4ee]/95 px-3 py-1.5 backdrop-blur-md dark:bg-[#0c1320]/95 sm:top-16 lg:hidden">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-30 -mx-3 bg-[#f7f4ee]/95 px-3 py-1.5 backdrop-blur-md dark:bg-[#0c1320]/95 sm:top-[calc(4rem+env(safe-area-inset-top))] lg:hidden">
         <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#e3ddd3] bg-[#fffefb]/95 p-1.5 shadow-sm dark:border-[#213048] dark:bg-[#121c2d]/95">
           <button
             type="button"

@@ -1101,10 +1101,17 @@ export default function AdminPage() {
         </>
       )}
 
-      {/* Disable Account Confirmation Modal */}
+      {/* Disable Account Confirmation Modal (Mobile Bottom-Sheet & Desktop Dialog) */}
       {confirmDisableUser && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4 backdrop-blur-sm">
-          <div className="surface-card w-full max-w-md p-6 animate-fade-up">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && busyId !== confirmDisableUser.id) {
+              setConfirmDisableUser(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <div className="surface-card safe-bottom-sheet max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-b-none rounded-t-3xl p-6 animate-fade-up sm:rounded-3xl">
             <div className="mb-4 flex items-center gap-3">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
                 <Ban className="h-6 w-6" />
@@ -1171,7 +1178,7 @@ export default function AdminPage() {
           }}
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
         >
-          <div className="surface-card safe-bottom-sheet w-full max-w-md rounded-b-none rounded-t-3xl p-6 animate-fade-up sm:rounded-3xl">
+          <div className="surface-card safe-bottom-sheet max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-b-none rounded-t-3xl p-6 animate-fade-up sm:rounded-3xl">
             <div className="mb-4 flex items-center gap-3">
               <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
                 <Trash2 className="h-6 w-6" />

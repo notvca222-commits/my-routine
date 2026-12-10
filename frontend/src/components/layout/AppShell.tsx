@@ -60,13 +60,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!menuOpen) return;
-    const handleOutside = (e: MouseEvent) => {
+    const handleOutside = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
       }
     };
-    document.addEventListener('mousedown', handleOutside);
-    return () => document.removeEventListener('mousedown', handleOutside);
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
   }, [menuOpen]);
 
   // Free-tier DB online heartbeat (pings every 60s ONLY while browser tab is visible)
@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (loading || !user) {
     return (
-      <div className="flex min-h-screen items-center justify-center">
+      <div className="flex min-h-[100dvh] items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <div className="h-11 w-11 animate-spin rounded-full border-4 border-indigo-500/25 border-t-indigo-500" />
           <p className="text-sm text-slate-500 dark:text-slate-400">กำลังโหลดตารางของคุณ...</p>
@@ -105,9 +105,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-clip pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12">
-      {/* Top Sticky Header — Clean Japanese Stationery Bar */}
-      <header className="sticky top-0 z-40 border-b border-[#e3ddd3] bg-[#fffefb]/95 backdrop-blur-xl dark:border-[#213048] dark:bg-[#0c1320]/95">
+    <div className="relative min-h-[100dvh] overflow-x-clip pb-[calc(5.75rem+env(safe-area-inset-bottom))] lg:pb-12">
+      {/* Top Sticky Header — Clean Japanese Stationery Bar (iOS Notch/Dynamic Island Safe) */}
+      <header className="safe-top sticky top-0 z-40 border-b border-[#e3ddd3] bg-[#fffefb]/95 backdrop-blur-xl dark:border-[#213048] dark:bg-[#0c1320]/95">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:h-16 sm:px-6">
           {/* Top-Left: Brand Logo + Name */}
           <Link href="/today" className="group flex shrink-0 items-center gap-2 whitespace-nowrap">
@@ -123,8 +123,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
 
-          {/* Desktop & iPad Navigation Pills (Strictly Single-Line whitespace-nowrap) */}
-          <nav className="hidden shrink-0 items-center gap-0.5 rounded-2xl border border-[#e3ddd3] bg-[#f3efe7]/90 p-1 dark:border-[#213048] dark:bg-[#121c2d]/95 md:flex lg:gap-1">
+          {/* Desktop & iPad Landscape Navigation Pills (Strictly Single-Line >= 1024px) */}
+          <nav className="hidden shrink-0 items-center gap-0.5 rounded-2xl border border-[#e3ddd3] bg-[#f3efe7]/90 p-1 dark:border-[#213048] dark:bg-[#121c2d]/95 lg:flex lg:gap-1">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -245,7 +245,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
               {/* Sleek Profile & Quick Settings Dropdown */}
               {menuOpen && (
-                <div className="surface-card absolute right-0 mt-2 w-64 origin-top-right p-2 shadow-2xl animate-fade-up">
+                <div className="surface-card absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] origin-top-right p-2 shadow-2xl animate-fade-up">
                   <div className="flex items-center gap-3 border-b border-slate-200/80 px-3 py-2.5 dark:border-slate-800">
                     <UserAvatar
                       src={profileAvatarUrl}
@@ -344,9 +344,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6">{children}</main>
 
-      {/* Mobile Bottom Navigation Bar — Clean Stationery 5-Tab Bar */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[#e3ddd3] bg-[#fffefb]/95 backdrop-blur-xl dark:border-[#213048] dark:bg-[#0c1320]/95 md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-5 gap-0.5 px-1.5 pt-1.5">
+      {/* Mobile & iPad Portrait Bottom Navigation Bar — Clean Stationery 5-Tab Bar */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[#e3ddd3] bg-[#fffefb]/95 backdrop-blur-xl dark:border-[#213048] dark:bg-[#0c1320]/95 lg:hidden">
+        <div className="mx-auto grid max-w-xl grid-cols-5 gap-1 px-2 pt-1.5">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
