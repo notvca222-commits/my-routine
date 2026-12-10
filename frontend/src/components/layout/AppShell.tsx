@@ -110,24 +110,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="absolute right-0 top-1/3 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/10" />
       </div>
 
-      {/* Top Sticky Header — Zero Overflow on 360px Phone, iPad, Laptop & Desktop */}
+      {/* Top Sticky Header — Crisp Single-Line Layout Across Phone, iPad, Laptop & Desktop */}
       <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#070b14]/90">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:h-16 sm:px-6">
           {/* Top-Left: Brand Logo + Name */}
-          <Link href="/today" className="group flex min-w-0 shrink-0 items-center gap-2">
+          <Link href="/today" className="group flex shrink-0 items-center gap-2 whitespace-nowrap">
             <BrandLogo className="h-9 w-9 shrink-0 transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10" />
             <div className="leading-tight">
-              <p className="text-sm font-extrabold tracking-tight text-[#1c2d4a] dark:text-white sm:text-lg">
+              <p className="text-sm font-extrabold tracking-tight text-[#1c2d4a] dark:text-white sm:text-base lg:text-lg">
                 My Routine
               </p>
-              <p className="hidden text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:block">
+              <p className="hidden text-[10px] font-medium text-slate-500 dark:text-slate-400 2xl:block">
                 กิจวัตรประจำวัน & แจ้งเตือน
               </p>
             </div>
           </Link>
 
-          {/* Desktop & iPad Navigation Pills */}
-          <nav className="hidden items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 md:flex">
+          {/* Desktop & iPad Navigation Pills (Strictly Single-Line whitespace-nowrap) */}
+          <nav className="hidden shrink-0 items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 md:flex">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -135,7 +135,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-bold transition-all ${
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition-all lg:px-4 lg:text-sm ${
                     active
                       ? 'bg-indigo-600 text-white shadow-glow'
                       : item.accent
@@ -143,20 +143,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         : 'text-slate-600 hover:bg-white/80 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/80 dark:hover:text-white'
                   }`}
                 >
-                  <Icon className="h-4 w-4" />
+                  <Icon className="h-4 w-4 shrink-0" />
                   <span>{item.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Right Controls: Clean 3-button layout on Mobile (zero overflow!), full tools on Desktop */}
+          {/* Right Controls — Balanced & Compact (Never squeezes center nav!) */}
           <div className="flex shrink-0 items-center gap-1.5">
-            {/* Community / Report Status (Compact pill on mobile, labeled on lg+) */}
+            {/* Community / Report Status */}
             <Link
               href="/community"
-              title="สถานะผู้ใช้ & แจ้งปัญหาต่อแอดมิน"
-              className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition sm:h-10 ${
+              title="สถานะคนออนไลน์ & แจ้งปัญหาต่อแอดมิน"
+              className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-bold transition sm:h-10 ${
                 pathname.startsWith('/community')
                   ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
                   : 'border-sky-500/35 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300'
@@ -167,33 +167,33 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
               </span>
               <MessageSquareWarning className="h-4 w-4 shrink-0" />
-              <span className="hidden lg:inline">
-                สถานะ/แจ้งปัญหา{onlineCount !== null ? ` (${onlineCount})` : ''}
+              <span className="hidden xl:inline">
+                สถานะ{onlineCount !== null ? ` (${onlineCount})` : ''}
               </span>
             </Link>
 
-            {/* Desktop-only Bell Shortcut (on mobile it's inside the Avatar menu) */}
+            {/* Desktop Bell Shortcut (Compact Icon Button with Tooltip) */}
             <Link
               href="/manage?tab=settings"
               title="ตั้งค่าแจ้งเตือน Web Push & LINE"
-              className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 md:flex"
+              aria-label="ตั้งค่าแจ้งเตือน Web Push & LINE"
+              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 md:flex"
             >
               <Bell className="h-4 w-4" />
-              <span className="hidden xl:inline">แจ้งเตือน</span>
             </Link>
 
-            {/* Desktop-only Admin Shortcut (on mobile it's inside the Avatar menu with a clear red badge) */}
+            {/* Desktop Admin Shortcut */}
             {isAdmin && (
               <Link
                 href="/admin"
                 title="หน้าผู้ดูแลระบบ (ดูประวัติการสมัคร & ปิดบัญชี)"
-                className={`hidden h-10 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition md:flex ${
+                className={`hidden h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 text-xs font-bold transition md:flex ${
                   pathname.startsWith('/admin')
                     ? 'border-rose-500 bg-rose-600 text-white shadow-sm'
                     : 'border-rose-500/35 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 dark:text-rose-300'
                 }`}
               >
-                <ShieldAlert className="h-4 w-4" />
+                <ShieldAlert className="h-4 w-4 shrink-0" />
                 <span>Admin</span>
               </Link>
             )}
@@ -326,7 +326,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-6">{children}</main>
+      <main className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6">{children}</main>
 
       {/* Mobile Bottom Navigation Bar — Clean 4-Tab Bar with Cute Icons + Clear Labels */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/85 bg-white/95 backdrop-blur-xl dark:border-slate-800/90 dark:bg-[#090e1c]/95 md:hidden">

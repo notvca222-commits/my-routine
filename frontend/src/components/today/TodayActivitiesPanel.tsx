@@ -144,25 +144,25 @@ export function TodayActivitiesPanel({
 
   return (
     <section className="surface-card flex flex-col p-4 sm:p-5">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
-        <div>
+      <div className="mb-4 border-b border-slate-200/80 pb-3.5 dark:border-slate-800">
+        <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
-            <Sparkles className="h-5 w-5 text-indigo-500" />
+            <Sparkles className="h-5 w-5 shrink-0 text-indigo-500" />
             <span>กิจกรรมที่ต้องทำวันนี้</span>
           </h2>
-          <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-            ปรับเวลา/เวลาเตือน LINE เฉพาะวันนี้ได้ • ไม่เลือก = ใช้เวลามาตรฐาน
-          </p>
-        </div>
 
-        <button
-          type="button"
-          onClick={() => setCreateOpen(true)}
-          className="inline-flex h-10 items-center gap-1.5 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3.5 text-xs font-bold text-white shadow-glow transition hover:brightness-110 active:scale-95"
-        >
-          <Plus className="h-4 w-4 stroke-[2.5]" />
-          <span>เพิ่มกิจกรรม</span>
-        </button>
+          <button
+            type="button"
+            onClick={() => setCreateOpen(true)}
+            className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-3 text-xs font-bold text-white shadow-glow transition hover:brightness-110 active:scale-95"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            <span>เพิ่มกิจกรรม</span>
+          </button>
+        </div>
+        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          ปรับเวลา/เวลาเตือน LINE เฉพาะวันนี้ได้ • ไม่เลือก = ใช้เวลามาตรฐาน
+        </p>
       </div>
 
       {data && data.summary.totalCount > 0 && (
