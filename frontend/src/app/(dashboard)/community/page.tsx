@@ -6,8 +6,11 @@ import {
   Ban,
   CheckCircle2,
   Clock,
+  Download,
+  Heart,
   MessageSquare,
   MessageSquareWarning,
+  QrCode,
   Radio,
   RefreshCw,
   Send,
@@ -22,7 +25,7 @@ import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import { CommunityOverviewResponse, TicketStatus } from '@/lib/types';
 
-type CommunityTab = 'report' | 'logs' | 'members';
+type CommunityTab = 'report' | 'logs' | 'members' | 'support';
 
 const REPORT_CATEGORIES = [
   'แจ้งบั๊ก / เว็บมีปัญหา',
@@ -68,6 +71,7 @@ export default function CommunityPage() {
   const { showToast } = useToast();
 
   const [activeTab, setActiveTab] = useState<CommunityTab>('report');
+  const [qrImageMissing, setQrImageMissing] = useState(false);
   const [data, setData] = useState<CommunityOverviewResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -243,12 +247,12 @@ export default function CommunityPage() {
         )}
       </section>
 
-      {/* Compact Horizontal 3-Tab Switcher (Works cleanly on Mobile 360px & Desktop) */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80">
+      {/* Compact Horizontal 4-Tab Switcher (Works cleanly on Mobile 360px & Desktop) */}
+      <div className="grid grid-cols-4 gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 sm:gap-1.5">
         <button
           type="button"
           onClick={() => setActiveTab('report')}
-          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-bold transition-all sm:h-12 sm:gap-2 sm:text-sm ${
+          className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition-all sm:h-12 sm:min-h-0 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${
             activeTab === 'report'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
@@ -256,13 +260,13 @@ export default function CommunityPage() {
         >
           <MessageSquareWarning className="h-4 w-4 shrink-0" />
           <span className="truncate sm:hidden">แจ้งปัญหา</span>
-          <span className="hidden sm:inline">แจ้งปัญหา / ร้องเรียน</span>
+          <span className="hidden truncate sm:inline">แจ้งปัญหา / ร้องเรียน</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('logs')}
-          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-bold transition-all sm:h-12 sm:gap-2 sm:text-sm ${
+          className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition-all sm:h-12 sm:min-h-0 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${
             activeTab === 'logs'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
@@ -270,15 +274,15 @@ export default function CommunityPage() {
         >
           <ShieldCheck className="h-4 w-4 shrink-0" />
           <span className="truncate sm:hidden">Log ({data?.adminActions.length ?? 0})</span>
-          <span className="hidden sm:inline">
-            บันทึกการทำงานแอดมิน ({data?.adminActions.length ?? 0})
+          <span className="hidden truncate sm:inline">
+            บันทึกแอดมิน ({data?.adminActions.length ?? 0})
           </span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('members')}
-          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 text-xs font-bold transition-all sm:h-12 sm:gap-2 sm:text-sm ${
+          className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition-all sm:h-12 sm:min-h-0 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${
             activeTab === 'members'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
@@ -286,7 +290,20 @@ export default function CommunityPage() {
         >
           <Users className="h-4 w-4 shrink-0" />
           <span className="truncate sm:hidden">ผู้ใช้ ({data?.stats.totalUsers ?? 0})</span>
-          <span className="hidden sm:inline">ผู้ใช้ทั้งหมด ({data?.stats.totalUsers ?? 0})</span>
+          <span className="hidden truncate sm:inline">ผู้ใช้ทั้งหมด ({data?.stats.totalUsers ?? 0})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('support')}
+          className={`flex min-h-[52px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] font-bold transition-all sm:h-12 sm:min-h-0 sm:flex-row sm:gap-2 sm:px-2 sm:text-sm ${
+            activeTab === 'support'
+              ? 'bg-gradient-to-r from-rose-500 to-pink-500 text-white shadow-md shadow-rose-500/25'
+              : 'text-slate-600 hover:text-rose-500 dark:text-slate-300 dark:hover:text-rose-300'
+          }`}
+        >
+          <Heart className={`h-4 w-4 shrink-0 ${activeTab === 'support' ? 'fill-white' : 'text-rose-500'}`} />
+          <span className="truncate">สนับสนุน</span>
         </button>
       </div>
 
@@ -557,6 +574,54 @@ export default function CommunityPage() {
               </div>
             ))}
           </div>
+        </section>
+      )}
+
+      {/* TAB 4: Clean Minimal Support & Student Tuition QR Page */}
+      {activeTab === 'support' && (
+        <section className="surface-card mx-auto flex max-w-xl flex-col items-center px-6 py-10 text-center animate-fade-up sm:px-10 sm:py-14">
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/12 px-3.5 py-1 text-xs font-bold text-rose-600 dark:text-rose-300">
+            <Heart className="h-3.5 w-3.5 fill-current" />
+            <span>สนับสนุนผู้พัฒนา My Routine</span>
+          </div>
+
+          <h2 className="mt-4 text-lg font-extrabold leading-snug text-slate-900 dark:text-white sm:text-xl">
+            สนับสนุนค่าเล่าเรียนให้กับนักศึกษาที่เขียนโปรเจกต์นี้
+          </h2>
+
+          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            เว็บเราไม่ได้สร้างรายได้ แต่สามารถสนับสนุนเราเพื่อให้พัฒนาตัวเว็บไซต์ให้ดีขึ้นและเป็นแอปพลิเคชันในอนาคตต่อไป
+          </p>
+
+          {/* Clean QR Code Card Frame */}
+          <div className="mt-7 w-full max-w-[280px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lg dark:border-slate-700 sm:max-w-[300px]">
+            {!qrImageMissing ? (
+              <img
+                src="/images/support-qr.jpg"
+                alt="QR Code พร้อมเพย์สำหรับสนับสนุนค่าเล่าเรียนผู้พัฒนา My Routine"
+                onError={() => setQrImageMissing(true)}
+                className="h-auto w-full rounded-2xl object-contain"
+              />
+            ) : (
+              <div className="flex aspect-square w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 text-slate-500">
+                <QrCode className="h-16 w-16 text-slate-400" strokeWidth={1.5} />
+                <p className="mt-3 text-xs font-bold text-slate-700">QR Code สำหรับสนับสนุน</p>
+              </div>
+            )}
+          </div>
+
+          <a
+            href="/images/support-qr.jpg"
+            download="MyRoutine-Support-QR.jpg"
+            className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <Download className="h-4 w-4" />
+            <span>บันทึกรูป QR Code</span>
+          </a>
+
+          <p className="mt-5 text-xs font-medium text-slate-400 dark:text-slate-500">
+            ขอขอบคุณทุกการสนับสนุนและกำลังใจในการพัฒนาโปรเจกต์นี้ครับ
+          </p>
         </section>
       )}
     </div>
