@@ -175,12 +175,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </span>
             </Link>
 
-            {/* Desktop Bell Shortcut (Compact Icon Button with Tooltip) */}
+            {/* Notification Bell Shortcut (Visible on BOTH Mobile & Desktop!) */}
             <Link
               href="/manage?tab=settings"
               title="ตั้งค่าแจ้งเตือน Web Push & LINE"
               aria-label="ตั้งค่าแจ้งเตือน Web Push & LINE"
-              className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 md:flex"
+              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 sm:h-10 sm:w-10"
             >
               <Bell className="h-4 w-4" />
             </Link>
