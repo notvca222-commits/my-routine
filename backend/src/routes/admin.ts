@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { AdminActionType, TicketStatus } from '@prisma/client';
+import { AdminActionType, TicketStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { getSupabaseAdmin } from '../config/supabase';
@@ -122,17 +122,74 @@ router.patch('/users/:id/status', async (req, res, next) => {
     if (!target) {
       throw new AppError(404, 'ไม่พบผู้ใช้ที่ต้องการจัดการ');
     }
+    if (target.role === UserRole.ADMIN && !isActive) {
+      throw new AppError(400, 'ไม่สามารถระงับบัญชีผู้ดูแลระบบได้');
+    }
 
-    const finalReason = isActive ? null : reason || 'ปิดบัญชีโดยผู้ดูแลระบบ (ไม่ได้รับอนุญาต)';
+    const finalReason = isActive ? null : reason || 'ระงับบัญชีโดยผู้ดูแลระบบ';
+    let purgedSummary: {
+      hourlySlots: number;
+      dailyLogs: number;
+      routines: number;
+      supportMessages: number;
+      tickets: number;
+    } | null = null;
 
-    const updated = await prisma.user.update({
-      where: { id },
-      data: {
-        isActive,
-        disabledAt: isActive ? null : new Date(),
-        disabledReason: finalReason,
-      },
-    });
+    let updated;
+    if (!isActive) {
+      // Atomic total data wipe for banned user ONLY (other accounts remain 100% untouched)
+      const [
+        delHourly,
+        delLogs,
+        delOverrides,
+        delRoutines,
+        delPush,
+        delNotifs,
+        delSupportMsgs,
+        delTickets,
+        bannedUser,
+      ] = await prisma.$transaction([
+        prisma.hourlySlot.deleteMany({ where: { userId: id } }),
+        prisma.dailyLog.deleteMany({ where: { userId: id } }),
+        prisma.routineDayOverride.deleteMany({ where: { userId: id } }),
+        prisma.routine.deleteMany({ where: { userId: id } }),
+        prisma.pushSubscription.deleteMany({ where: { userId: id } }),
+        prisma.notificationLog.deleteMany({ where: { userId: id } }),
+        prisma.supportMessage.deleteMany({ where: { userId: id } }),
+        prisma.supportTicket.deleteMany({ where: { userId: id } }),
+        prisma.user.update({
+          where: { id },
+          data: {
+            isActive: false,
+            disabledAt: new Date(),
+            disabledReason: finalReason,
+            avatarUrl: null,
+            lineUserId: null,
+            lineLinkCode: null,
+            lineLinkCodeExpiresAt: null,
+            lineNotifyEnabled: false,
+            lineMorningDigestEnabled: false,
+          },
+        }),
+      ]);
+      updated = bannedUser;
+      purgedSummary = {
+        hourlySlots: delHourly.count,
+        dailyLogs: delLogs.count,
+        routines: delRoutines.count,
+        supportMessages: delSupportMsgs.count,
+        tickets: delTickets.count + delOverrides.count + delPush.count + delNotifs.count,
+      };
+    } else {
+      updated = await prisma.user.update({
+        where: { id },
+        data: {
+          isActive: true,
+          disabledAt: null,
+          disabledReason: null,
+        },
+      });
+    }
 
     // Record transparent moderation action log visible to community
     await prisma.adminActionLog.create({
@@ -143,7 +200,7 @@ router.patch('/users/:id/status', async (req, res, next) => {
         targetDisplayName: target.displayName,
         summary: isActive
           ? `ปลดแบนและเปิดใช้งานบัญชี "${target.displayName}" อีกครั้ง`
-          : `ระงับบัญชีผู้ใช้ "${target.displayName}"`,
+          : `ระงับบัญชีและล้างข้อมูลทั้งหมดของ "${target.displayName}"`,
         detail: finalReason,
       },
     });
@@ -161,13 +218,74 @@ router.patch('/users/:id/status', async (req, res, next) => {
     res.json({
       message: isActive
         ? `เปิดใช้งานบัญชี "${updated.displayName}" อีกครั้งแล้ว`
-        : `ปิดบัญชีผู้ใช้ "${updated.displayName}" เรียบร้อยแล้ว`,
+        : `ระงับบัญชีและลบข้อมูลทั้งหมดของ "${updated.displayName}" เรียบร้อยแล้ว`,
+      purged: purgedSummary,
       user: {
         id: updated.id,
         isActive: updated.isActive,
         disabledAt: updated.disabledAt,
         disabledReason: updated.disabledReason,
       },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Permanent Delete Account: Wipes 100% of user data + removes User row & Supabase Auth account (0 bytes left)
+router.delete('/users/:id', async (req, res, next) => {
+  try {
+    const admin = req.authUser!;
+    const id = z.string().uuid('รหัสผู้ใช้ไม่ถูกต้อง').parse(req.params.id);
+
+    if (id === admin.id) {
+      throw new AppError(400, 'ไม่สามารถลบบัญชีแอดมินของตัวคุณเองได้');
+    }
+
+    const target = await prisma.user.findUnique({ where: { id } });
+    if (!target) {
+      throw new AppError(404, 'ไม่พบผู้ใช้ที่ต้องการลบ');
+    }
+    if (target.role === UserRole.ADMIN) {
+      throw new AppError(400, 'ไม่สามารถลบบัญชีผู้ดูแลระบบได้');
+    }
+
+    // Atomic full cascade purge for this user ONLY
+    await prisma.$transaction([
+      prisma.hourlySlot.deleteMany({ where: { userId: id } }),
+      prisma.dailyLog.deleteMany({ where: { userId: id } }),
+      prisma.routineDayOverride.deleteMany({ where: { userId: id } }),
+      prisma.routine.deleteMany({ where: { userId: id } }),
+      prisma.pushSubscription.deleteMany({ where: { userId: id } }),
+      prisma.notificationLog.deleteMany({ where: { userId: id } }),
+      prisma.supportMessage.deleteMany({ where: { userId: id } }),
+      prisma.supportTicket.deleteMany({ where: { userId: id } }),
+      prisma.user.delete({ where: { id } }),
+    ]);
+
+    // Remove completely from Supabase Auth as well
+    try {
+      const supabaseAdmin = getSupabaseAdmin();
+      await supabaseAdmin.auth.admin.deleteUser(id);
+    } catch (supaErr) {
+      console.warn('Supabase Auth permanent delete warning:', supaErr);
+    }
+
+    await prisma.adminActionLog
+      .create({
+        data: {
+          adminId: admin.id,
+          adminName: admin.displayName,
+          actionType: AdminActionType.BAN_USER,
+          targetDisplayName: target.displayName,
+          summary: `ลบบัญชี "${target.displayName}" และล้างข้อมูลทั้งหมดถาวร`,
+          detail: 'ลบข้อมูลออกจากฐานข้อมูลครบทั้งหมดแล้ว (บัญชีอื่นไม่ถูกกระทบ)',
+        },
+      })
+      .catch(() => undefined);
+
+    res.json({
+      message: `ลบบัญชี "${target.displayName}" และล้างข้อมูลทั้งหมดออกจากฐานข้อมูลถาวรแล้ว`,
     });
   } catch (err) {
     next(err);

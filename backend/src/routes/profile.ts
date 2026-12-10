@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { UserRole } from '@prisma/client';
 import { z } from 'zod';
 import {
   allowedOrigins,
@@ -43,9 +44,11 @@ router.get('/', async (req, res, next) => {
       getMonthlyLinePushCount(),
     ]);
 
+    // Restrict private invite code & share link strictly to ADMIN only
+    const isAdmin = user.role === UserRole.ADMIN;
     const inviteBase = allowedOrigins[0] || '';
     const inviteLink =
-      isInviteGateEnabled() && inviteBase
+      isAdmin && isInviteGateEnabled() && inviteBase
         ? `${inviteBase.replace(/\/$/, '')}/register?invite=${encodeURIComponent(env.INVITE_CODE)}`
         : null;
 
@@ -85,7 +88,7 @@ router.get('/', async (req, res, next) => {
       },
       invite: {
         enabled: isInviteGateEnabled(),
-        code: isInviteGateEnabled() ? env.INVITE_CODE : null,
+        code: isAdmin && isInviteGateEnabled() ? env.INVITE_CODE : null,
         shareUrl: inviteLink,
       },
     });

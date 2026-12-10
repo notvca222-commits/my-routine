@@ -8,11 +8,36 @@ import { sendWebPushToUser } from '../services/pushService';
 
 const router = Router();
 
+const ALLOWED_PUSH_HOST_SUFFIXES = [
+  '.push.services.mozilla.com',
+  'fcm.googleapis.com',
+  'android.googleapis.com',
+  '.push.apple.com',
+  '.notify.windows.com',
+  '.push.samsungosp.com',
+];
+
+function isAllowedWebPushEndpoint(rawUrl: string): boolean {
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'https:') return false;
+    const host = u.hostname.toLowerCase();
+    return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) =>
+      suffix.startsWith('.') ? host.endsWith(suffix) : host === suffix
+    );
+  } catch {
+    return false;
+  }
+}
+
 const subscribeSchema = z.object({
-  endpoint: z.string().url('Push endpoint ไม่ถูกต้อง'),
+  endpoint: z
+    .string()
+    .url('Push endpoint ไม่ถูกต้อง')
+    .refine(isAllowedWebPushEndpoint, 'Push endpoint ไม่ใช่ผู้ให้บริการแจ้งเตือนที่รองรับ'),
   keys: z.object({
-    p256dh: z.string().min(1),
-    auth: z.string().min(1),
+    p256dh: z.string().min(1).max(300),
+    auth: z.string().min(1).max(120),
   }),
   deviceLabel: z.string().max(100).optional(),
 });

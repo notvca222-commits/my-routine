@@ -86,6 +86,7 @@ export default function AdminPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const [confirmDisableUser, setConfirmDisableUser] = useState<AdminUserRecord | null>(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<AdminUserRecord | null>(null);
   const [disableReason, setDisableReason] = useState('ไม่ได้รับอนุญาตให้ใช้งาน');
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
@@ -175,6 +176,25 @@ export default function AdminPage() {
     } catch (err) {
       showToast({
         message: err instanceof ApiError ? err.message : 'เปลี่ยนสถานะบัญชีไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handlePermanentDeleteUser = async (target: AdminUserRecord) => {
+    setBusyId(target.id);
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/admin/users/${target.id}`, {
+        method: 'DELETE',
+      });
+      showToast({ message: res.message, type: 'success' });
+      setConfirmDeleteUser(null);
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ลบบัญชีถาวรไม่สำเร็จ',
         type: 'error',
       });
     } finally {
@@ -692,34 +712,48 @@ export default function AdminPage() {
                         )}
                       </div>
 
-                      <div className="flex shrink-0 items-center sm:flex-col">
+                      <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-stretch">
                         {isTargetAdmin ? (
-                          <span className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-300">
+                          <span className="rounded-xl border border-indigo-500/30 bg-indigo-500/10 px-3.5 py-2 text-center text-xs font-bold text-indigo-600 dark:text-indigo-300">
                             บัญชีผู้ดูแลหลัก
                           </span>
-                        ) : u.isActive ? (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => {
-                              setConfirmDisableUser(u);
-                              setDisableReason('ไม่ได้รับอนุญาตให้ใช้งาน');
-                            }}
-                            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-rose-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-rose-500 active:scale-95 disabled:opacity-50 sm:w-auto"
-                          >
-                            <Ban className="h-4 w-4" />
-                            <span>ระงับบัญชี</span>
-                          </button>
                         ) : (
-                          <button
-                            type="button"
-                            disabled={isBusy}
-                            onClick={() => handleToggleAccount(u, true)}
-                            className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95 disabled:opacity-50 sm:w-auto"
-                          >
-                            <CheckCircle2 className="h-4 w-4" />
-                            <span>ปลดแบน/เปิดใช้งาน</span>
-                          </button>
+                          <>
+                            {u.isActive ? (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => {
+                                  setConfirmDisableUser(u);
+                                  setDisableReason('ไม่ได้รับอนุญาตให้ใช้งาน');
+                                }}
+                                className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-rose-500 active:scale-95 disabled:opacity-50 sm:flex-none"
+                              >
+                                <Ban className="h-4 w-4" />
+                                <span>ระงับ & ล้างข้อมูล</span>
+                              </button>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleToggleAccount(u, true)}
+                                className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95 disabled:opacity-50 sm:flex-none"
+                              >
+                                <CheckCircle2 className="h-4 w-4" />
+                                <span>ปลดแบน</span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setConfirmDeleteUser(u)}
+                              className="flex h-10 flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 text-xs font-bold text-rose-600 transition hover:bg-rose-500/20 disabled:opacity-50 dark:text-rose-300 sm:flex-none"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>ลบถาวร</span>
+                            </button>
+                          </>
                         )}
                       </div>
                     </div>
@@ -750,7 +784,11 @@ export default function AdminPage() {
             </div>
 
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              เมื่อระงับแล้ว ผู้ใช้รายนี้จะไม่สามารถเข้าใช้งานเว็บได้ทันที และระบบจะบันทึกเหตุผลการระงับไว้ในประวัติการทำงานของแอดมินด้วยครับ
+              เมื่อระงับบัญชี ผู้ใช้รายนี้จะเข้าใช้งานไม่ได้ และระบบจะ{' '}
+              <strong className="text-rose-600 dark:text-rose-400">
+                ลบข้อมูลทั้งหมดของบัญชีนี้ทิ้งทันที
+              </strong>{' '}
+              (ตาราง กิจกรรม รายรับรายจ่าย รูปภาพ) เพื่อคืนพื้นที่ฐานข้อมูล โดยไม่กระทบผู้ใช้คนอื่นครับ
             </p>
 
             <div className="mt-4">
@@ -781,6 +819,58 @@ export default function AdminPage() {
                 className="h-11 flex-1 rounded-xl bg-rose-600 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-60"
               >
                 {busyId === confirmDisableUser.id ? 'กำลังระงับ...' : 'ยืนยันระงับบัญชี'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Permanent Delete User Confirmation Modal */}
+      {confirmDeleteUser && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget && busyId !== confirmDeleteUser.id) {
+              setConfirmDeleteUser(null);
+            }
+          }}
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/75 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <div className="surface-card safe-bottom-sheet w-full max-w-md rounded-b-none rounded-t-3xl p-6 animate-fade-up sm:rounded-3xl">
+            <div className="mb-4 flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
+                <Trash2 className="h-6 w-6" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  ลบบัญชีและข้อมูลถาวร
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {confirmDeleteUser.displayName} ({confirmDeleteUser.email})
+                </p>
+              </div>
+            </div>
+
+            <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              ระบบจะลบบัญชีนี้ออกจากทั้ง <strong>ฐานข้อมูล</strong> และ <strong>Supabase Auth</strong>{' '}
+              พร้อมล้างข้อมูลทั้งหมดของผู้ใช้รายนี้จนเหลือ 0 ไบต์ (ไม่กระทบผู้ใช้คนอื่น)
+            </p>
+
+            <div className="mt-5 flex gap-2.5">
+              <button
+                type="button"
+                disabled={busyId === confirmDeleteUser.id}
+                onClick={() => setConfirmDeleteUser(null)}
+                className="h-11 flex-1 rounded-xl border border-slate-200 bg-white text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={busyId === confirmDeleteUser.id}
+                onClick={() => handlePermanentDeleteUser(confirmDeleteUser)}
+                className="h-11 flex-1 rounded-xl bg-rose-600 text-sm font-bold text-white hover:bg-rose-500 disabled:opacity-60"
+              >
+                {busyId === confirmDeleteUser.id ? 'กำลังลบ...' : 'ยืนยันลบถาวร'}
               </button>
             </div>
           </div>

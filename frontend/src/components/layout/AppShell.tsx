@@ -106,30 +106,25 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="relative min-h-screen overflow-x-clip pb-[calc(5.75rem+env(safe-area-inset-bottom))] md:pb-12">
-      {/* Ambient Background Glow */}
-      <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-40 left-1/2 h-96 w-[44rem] -translate-x-1/2 rounded-full bg-indigo-500/12 blur-3xl dark:bg-indigo-600/15" />
-        <div className="absolute right-0 top-1/3 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/10" />
-      </div>
-
-      {/* Top Sticky Header — Crisp Single-Line Layout Across Phone, iPad, Laptop & Desktop */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#070b14]/90">
+      {/* Top Sticky Header — Clean Japanese Stationery Bar */}
+      <header className="sticky top-0 z-40 border-b border-[#e3ddd3] bg-[#fffefb]/95 backdrop-blur-xl dark:border-[#213048] dark:bg-[#0c1320]/95">
         <div className="mx-auto flex h-14 max-w-7xl items-center justify-between gap-3 px-3 sm:h-16 sm:px-6">
           {/* Top-Left: Brand Logo + Name */}
           <Link href="/today" className="group flex shrink-0 items-center gap-2 whitespace-nowrap">
             <BrandLogo className="h-9 w-9 shrink-0 transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10" />
             <div className="leading-tight">
-              <p className="text-sm font-extrabold tracking-tight text-[#1c2d4a] dark:text-white sm:text-base lg:text-lg">
-                My Routine
+              <p className="flex items-center gap-1 text-sm font-extrabold tracking-tight text-[#1c2d4a] dark:text-white sm:text-base lg:text-lg">
+                <span>My Routine</span>
+                <span className="inline-block h-1.5 w-1.5 rounded-full bg-[#e25544]" />
               </p>
               <p className="hidden text-[10px] font-medium text-slate-500 dark:text-slate-400 2xl:block">
-                กิจวัตรประจำวัน & แจ้งเตือน
+                บันทึกรายวัน
               </p>
             </div>
           </Link>
 
           {/* Desktop & iPad Navigation Pills (Strictly Single-Line whitespace-nowrap) */}
-          <nav className="hidden shrink-0 items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 md:flex lg:gap-1">
+          <nav className="hidden shrink-0 items-center gap-0.5 rounded-2xl border border-[#e3ddd3] bg-[#f3efe7]/90 p-1 dark:border-[#213048] dark:bg-[#121c2d]/95 md:flex lg:gap-1">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -349,8 +344,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6">{children}</main>
 
-      {/* Mobile Bottom Navigation Bar — Clean 5-Tab Bar with Cute Icons + Clear Labels */}
-      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/85 bg-white/95 backdrop-blur-xl dark:border-slate-800/90 dark:bg-[#090e1c]/95 md:hidden">
+      {/* Mobile Bottom Navigation Bar — Clean Stationery 5-Tab Bar */}
+      <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[#e3ddd3] bg-[#fffefb]/95 backdrop-blur-xl dark:border-[#213048] dark:bg-[#0c1320]/95 md:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-5 gap-0.5 px-1.5 pt-1.5">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);

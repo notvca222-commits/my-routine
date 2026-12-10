@@ -79,12 +79,16 @@ interface LineWebhookEvent {
   };
 }
 
-// LINE Messaging API Webhook (uses Reply API = FREE unlimited!)
+// LINE Messaging API Webhook (Fail-closed when unconfigured + strict HMAC-SHA256 verification)
 router.post('/webhook', async (req, res) => {
+  if (!isLineConfigured()) {
+    return res.status(503).json({ error: 'LINE Messaging API ยังไม่ได้ตั้งค่าบนเซิร์ฟเวอร์' });
+  }
+
   const signature = req.headers['x-line-signature'] as string | undefined;
   const rawBody = req.rawBody;
 
-  if (isLineConfigured() && (!rawBody || !verifyLineSignature(rawBody, signature))) {
+  if (!rawBody || !verifyLineSignature(rawBody, signature)) {
     return res.status(401).json({ error: 'Invalid LINE signature' });
   }
 
@@ -105,7 +109,7 @@ router.post('/webhook', async (req, res) => {
 
         if (action === 'complete' && routineId && logDate) {
           const user = await prisma.user.findUnique({ where: { lineUserId } });
-          if (!user) {
+          if (!user || !user.isActive) {
             await sendLineReplyMessage(replyToken, [
               { type: 'text', text: 'ยังไม่พบการเชื่อมต่อบัญชี กรุณาสร้างรหัสเชื่อม LINE ในเว็บ My Routine ก่อนครับ' },
             ]);
@@ -182,6 +186,7 @@ router.post('/webhook', async (req, res) => {
 
           if (
             !matchedUser ||
+            !matchedUser.isActive ||
             !matchedUser.lineLinkCodeExpiresAt ||
             matchedUser.lineLinkCodeExpiresAt < new Date()
           ) {
@@ -221,7 +226,7 @@ router.post('/webhook', async (req, res) => {
 
         if (['วันนี้', 'ตาราง', 'เช็ก', 'today'].includes(text.toLowerCase())) {
           const user = await prisma.user.findUnique({ where: { lineUserId } });
-          if (!user) {
+          if (!user || !user.isActive) {
             await sendLineReplyMessage(replyToken, [
               {
                 type: 'text',

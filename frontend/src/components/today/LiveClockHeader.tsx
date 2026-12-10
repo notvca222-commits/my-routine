@@ -42,9 +42,6 @@ export function LiveClockHeader({
 
   return (
     <section className="surface-card relative overflow-hidden p-4 sm:p-6 lg:p-7">
-      {/* Subtle decorative glow inside card */}
-      <div className="pointer-events-none absolute -right-20 -top-20 h-56 w-56 rounded-full bg-indigo-500/15 blur-3xl" />
-
       <div className="relative flex flex-col gap-3.5 md:flex-row md:items-center md:justify-between md:gap-6">
         {/* Left: Compact Horizontal Clock on Phone, Showcase Clock on Tablet/Desktop */}
         <div className="flex items-center gap-3.5 sm:gap-5">
@@ -101,19 +98,19 @@ export function LiveClockHeader({
                 strokeWidth="1.6"
                 strokeLinecap="round"
                 transform={`rotate(${secAngle} 60 60)`}
-                className="stroke-emerald-500"
+                className="stroke-[#e25544]"
               />
-              <circle cx="60" cy="60" r="4" className="fill-indigo-500" />
-              <circle cx="60" cy="60" r="1.8" className="fill-white" />
+              <circle cx="60" cy="60" r="4" className="fill-[#e25544]" />
+              <circle cx="60" cy="60" r="1.6" className="fill-white" />
             </svg>
           </div>
 
           {/* Digital Clock & Live Date */}
           <div className="min-w-0 flex-1 text-left">
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-indigo-500/12 px-2.5 py-0.5 text-[11px] font-bold text-indigo-600 dark:bg-indigo-500/20 dark:text-indigo-300 sm:px-3 sm:py-1 sm:text-xs">
-              <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
-              <span>LIVE • {clock.offsetLabel}</span>
-              <span className="hidden sm:inline">• {timezone}</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#e3ddd3] bg-[#f7f4ee] px-2.5 py-0.5 text-[11px] font-bold text-[#1c2d4a] dark:border-[#243652] dark:bg-[#19263c] dark:text-indigo-200 sm:px-3 sm:py-1 sm:text-xs">
+              <span className="h-2 w-2 animate-pulse rounded-full bg-[#e25544]" />
+              <span>{clock.offsetLabel}</span>
+              <span className="hidden opacity-75 sm:inline">• {timezone}</span>
             </div>
 
             <div

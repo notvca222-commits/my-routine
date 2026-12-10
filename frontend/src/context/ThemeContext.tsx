@@ -13,11 +13,11 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>('dark');
+  const [theme, setThemeState] = useState<Theme>('light');
 
   useEffect(() => {
     const saved = window.localStorage.getItem('my-routine-theme') as Theme | null;
-    const initial: Theme = saved === 'light' || saved === 'dark' ? saved : 'dark';
+    const initial: Theme = saved === 'light' || saved === 'dark' ? saved : 'light';
     setThemeState(initial);
     document.documentElement.classList.toggle('dark', initial === 'dark');
   }, []);

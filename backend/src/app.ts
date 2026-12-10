@@ -3,7 +3,7 @@ import express from 'express';
 import rateLimit from 'express-rate-limit';
 import helmet from 'helmet';
 import { allowedOrigins } from './config/env';
-import { errorHandler } from './middleware/errorHandler';
+import { AppError, errorHandler } from './middleware/errorHandler';
 import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
 import communityRoutes from './routes/community';
@@ -21,11 +21,20 @@ import routinesRoutes from './routes/routines';
 export function createApp() {
   const app = express();
 
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
 
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      frameguard: { action: 'deny' },
+      referrerPolicy: { policy: 'no-referrer' },
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'none'"],
+          frameAncestors: ["'none'"],
+        },
+      },
     })
   );
 
@@ -36,16 +45,18 @@ export function createApp() {
         if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
           return callback(null, true);
         }
-        return callback(new Error(`Origin ${origin} not allowed by CORS`));
+        return callback(new AppError(403, `Origin ${origin} not allowed by CORS`));
       },
       credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'x-cron-secret', 'x-line-signature'],
     })
   );
 
-  // Capture raw body for LINE Messaging API HMAC-SHA256 signature verification
+  // Strict 200kb body cap prevents payload-bloat DoS while supporting compressed avatars/photos
   app.use(
     express.json({
-      limit: '1mb',
+      limit: '200kb',
       verify: (req, _res, buf) => {
         (req as express.Request).rawBody = buf;
       },
@@ -60,7 +71,34 @@ export function createApp() {
     message: { error: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่' },
   });
 
-  app.use('/api/auth', rateLimit({ windowMs: 15 * 60 * 1000, max: 30 }));
+  const strictOwnerVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 8,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'ลองยืนยันตัวตนถี่เกินไป กรุณารอ 15 นาที' },
+  });
+
+  const strictRegisterLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'ส่งคำขอสมัครสมาชิกถี่เกินไป กรุณารอสักครู่' },
+  });
+
+  app.use('/api/auth/verify-owner-code', strictOwnerVerifyLimiter);
+  app.use('/api/auth/register', strictRegisterLimiter);
+  app.use(
+    '/api/auth',
+    rateLimit({
+      windowMs: 15 * 60 * 1000,
+      max: 30,
+      standardHeaders: true,
+      legacyHeaders: false,
+      message: { error: 'ส่งคำขอถี่เกินไป กรุณารอสักครู่แล้วลองใหม่' },
+    })
+  );
   app.use('/api', apiLimiter);
 
   app.get('/', (_req, res) => {

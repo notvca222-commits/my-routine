@@ -238,14 +238,6 @@ export default function LoginPage() {
 
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4 py-10">
-      <div className="pointer-events-none fixed inset-0 -z-10">
-        <div
-          className={`absolute left-1/2 top-10 h-80 w-80 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-300 ${
-            isAdminPortal ? 'bg-rose-600/20' : 'bg-indigo-600/20'
-          }`}
-        />
-      </div>
-
       <div className="surface-card w-full max-w-md p-6 sm:p-8">
         <div className="mb-5 flex flex-col items-center text-center">
           <BrandLogo className="mb-3 h-16 w-16 shadow-sm" />

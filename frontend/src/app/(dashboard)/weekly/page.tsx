@@ -105,7 +105,7 @@ export default function WeeklyPage() {
                   <span
                     title="วันนี้"
                     className={`absolute right-1.5 top-1.5 h-2 w-2 rounded-full ${
-                      isSelected ? 'bg-emerald-300' : 'bg-indigo-500'
+                      isSelected ? 'bg-[#ff9a8d]' : 'bg-[#e25544]'
                     }`}
                   />
                 )}

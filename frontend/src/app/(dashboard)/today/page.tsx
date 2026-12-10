@@ -264,8 +264,8 @@ export default function TodayPage() {
       />
 
       {/* Sticky Mobile & iPad Portrait Section Switcher */}
-      <div className="sticky top-14 z-30 -mx-3 bg-slate-50/90 px-3 py-1.5 backdrop-blur-md dark:bg-[#070b14]/90 sm:top-16 lg:hidden">
-        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/90">
+      <div className="sticky top-14 z-30 -mx-3 bg-[#f7f4ee]/95 px-3 py-1.5 backdrop-blur-md dark:bg-[#0c1320]/95 sm:top-16 lg:hidden">
+        <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-[#e3ddd3] bg-[#fffefb]/95 p-1.5 shadow-sm dark:border-[#213048] dark:bg-[#121c2d]/95">
           <button
             type="button"
             onClick={() => setMobileSection('activities')}
