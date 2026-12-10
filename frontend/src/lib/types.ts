@@ -7,7 +7,10 @@ export type AdminActionType =
   | 'UNBAN_USER'
   | 'REPLY_TICKET'
   | 'RESOLVE_TICKET'
-  | 'SECURITY_BLOCK';
+  | 'SECURITY_BLOCK'
+  | 'APPROVE_ACCESS';
+
+export type AccessAttemptStatus = 'BLOCKED' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface Routine {
   id: string;
@@ -517,4 +520,35 @@ export interface AdminTicketsResponse {
     resolved: number;
   };
   tickets: AdminTicketItem[];
+}
+
+export interface AdminAccessAttemptItem {
+  id: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+  providedCode: string | null;
+  hitCount: number;
+  status: AccessAttemptStatus;
+  requesterName: string | null;
+  requesterEmail: string | null;
+  contactInfo: string | null;
+  requestNote: string | null;
+  unlockToken: string | null;
+  approvedByName: string | null;
+  approvedAt: string | null;
+  usedAt: string | null;
+  lastSeenAt: string;
+  createdAt: string;
+}
+
+export interface AdminAccessAttemptsResponse {
+  stats: {
+    totalPeople: number;
+    totalHits: number;
+    blocked: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  attempts: AdminAccessAttemptItem[];
 }

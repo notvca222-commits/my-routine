@@ -6,10 +6,13 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   BadgeInfo,
+  Clock,
   Lock,
   Mail,
   MessageSquare,
   Phone,
+  RefreshCw,
+  Send,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -58,8 +61,17 @@ function RegisterFormContent() {
   const [inviteCode, setInviteCode] = useState(initialInvite);
   const [inviteRequired, setInviteRequired] = useState<boolean>(true);
   const [inviteStatus, setInviteStatus] = useState<'checking' | 'valid' | 'invalid'>('checking');
+  const [unlockType, setUnlockType] = useState<'permanent' | 'approved_ip' | 'approved_token'>('permanent');
+  const [requestStatus, setRequestStatus] = useState<'BLOCKED' | 'PENDING' | 'REJECTED'>('BLOCKED');
   const [inviteError, setInviteError] = useState('');
   const [manualUnlockOpen, setManualUnlockOpen] = useState(false);
+  const [requestFormOpen, setRequestFormOpen] = useState(false);
+  const [reqName, setReqName] = useState('');
+  const [reqContact, setReqContact] = useState('');
+  const [reqEmail, setReqEmail] = useState('');
+  const [reqNote, setReqNote] = useState('');
+  const [reqSubmitting, setReqSubmitting] = useState(false);
+  const [reqFeedback, setReqFeedback] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
@@ -77,16 +89,29 @@ function RegisterFormContent() {
     setInviteError('');
     setInviteStatus('checking');
     try {
-      const res = await apiFetch<{ inviteRequired: boolean; valid: boolean }>(
-        '/api/auth/check-invite',
-        {
-          method: 'POST',
-          requireAuth: false,
-          body: JSON.stringify({ inviteCode: codeToCheck }),
-        }
-      );
+      const res = await apiFetch<{
+        inviteRequired: boolean;
+        valid: boolean;
+        unlockType?: 'permanent' | 'approved_ip' | 'approved_token';
+        unlockCode?: string;
+        requesterName?: string | null;
+        requesterEmail?: string | null;
+        requestStatus?: 'BLOCKED' | 'PENDING' | 'REJECTED';
+      }>('/api/auth/check-invite', {
+        method: 'POST',
+        requireAuth: false,
+        body: JSON.stringify({ inviteCode: codeToCheck }),
+      });
       setInviteRequired(res.inviteRequired);
       const isValid = !res.inviteRequired || res.valid;
+      if (isValid) {
+        if (res.unlockCode) setInviteCode(res.unlockCode);
+        if (res.unlockType) setUnlockType(res.unlockType);
+        if (res.requesterName && !displayName) setDisplayName(res.requesterName);
+        if (res.requesterEmail && !email) setEmail(res.requesterEmail);
+      } else if (res.requestStatus) {
+        setRequestStatus(res.requestStatus);
+      }
       setInviteStatus(isValid ? 'valid' : 'invalid');
       if (!isValid && showErrorOnInvalid) {
         setInviteError(
@@ -99,6 +124,47 @@ function RegisterFormContent() {
       // Fail closed when backend is unreachable if no invite code provided
       setInviteRequired(true);
       setInviteStatus(codeToCheck ? 'valid' : 'invalid');
+    }
+  };
+
+  const handleRequestAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setReqFeedback('');
+    setInviteError('');
+    setReqSubmitting(true);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        status: 'PENDING' | 'APPROVED';
+        unlockCode?: string;
+        message: string;
+      }>('/api/auth/request-access', {
+        method: 'POST',
+        requireAuth: false,
+        body: JSON.stringify({
+          requesterName: reqName.trim(),
+          contactInfo: reqContact.trim(),
+          requesterEmail: reqEmail.trim(),
+          requestNote: reqNote.trim(),
+        }),
+      });
+      if (res.status === 'APPROVED' && res.unlockCode) {
+        setInviteCode(res.unlockCode);
+        setUnlockType('approved_ip');
+        setInviteStatus('valid');
+        showToast({ message: res.message, type: 'success' });
+      } else {
+        setRequestStatus('PENDING');
+        setRequestFormOpen(false);
+        setReqFeedback(res.message);
+        showToast({ message: res.message, type: 'success' });
+      }
+    } catch (err) {
+      setInviteError(
+        err instanceof ApiError ? err.message : 'ส่งคำขอไม่สำเร็จ กรุณาลองใหม่อีกครั้ง'
+      );
+    } finally {
+      setReqSubmitting(false);
     }
   };
 
@@ -180,16 +246,127 @@ function RegisterFormContent() {
         ) : inviteRequired && inviteStatus === 'invalid' ? (
           <div className="space-y-4 py-2 text-center">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
-              <Lock className="h-7 w-7" />
+              {requestStatus === 'PENDING' ? (
+                <Clock className="h-7 w-7 text-amber-500" />
+              ) : (
+                <Lock className="h-7 w-7" />
+              )}
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                พื้นที่ส่วนตัว (ต้องเข้าผ่านลิงก์เชิญเท่านั้น)
+                {requestStatus === 'PENDING'
+                  ? 'ส่งคำขออนุญาตแล้ว รอแอดมินปลดล็อก'
+                  : requestStatus === 'REJECTED'
+                    ? 'ไม่ได้รับอนุญาตให้เข้าใช้งาน'
+                    : 'ต้องเข้าผ่านลิงก์เชิญเท่านั้น'}
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                ไม่สามารถสมัครสมาชิกได้หากไม่ได้รับลิงก์เชิญจากเจ้าของเว็บ
+                {requestStatus === 'PENDING'
+                  ? 'เมื่อเจ้าของเว็บกดปลดล็อกให้แล้ว กดปุ่มเช็กสิทธิ์ด้านล่างเพื่อสมัครได้ทันที'
+                  : requestStatus === 'REJECTED'
+                    ? 'คำขอเข้าใช้งานไม่ได้รับการอนุมัติ กรุณาติดต่อเจ้าของเว็บโดยตรง'
+                    : 'พื้นที่ส่วนตัว — หากไม่มีลิงก์เชิญ สามารถส่งคำขอให้แอดมินปลดล็อกให้ได้'}
               </p>
             </div>
+
+            {reqFeedback && (
+              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-2.5 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                {reqFeedback}
+              </div>
+            )}
+
+            {inviteError && !manualUnlockOpen && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-600 dark:text-rose-300">
+                {inviteError}
+              </div>
+            )}
+
+            {requestStatus === 'PENDING' && (
+              <button
+                type="button"
+                onClick={() => verifyInvite('', false)}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-bold text-slate-950 transition hover:brightness-105"
+              >
+                <RefreshCw className="h-4 w-4" />
+                <span>เช็กสิทธิ์อีกครั้ง</span>
+              </button>
+            )}
+
+            {requestStatus === 'BLOCKED' && !requestFormOpen && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRequestFormOpen(true);
+                  setManualUnlockOpen(false);
+                  setInviteError('');
+                }}
+                className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#1c2d4a] text-sm font-bold text-white transition hover:brightness-110 dark:bg-indigo-600"
+              >
+                <Send className="h-4 w-4" />
+                <span>ขออนุญาตเข้าใช้งานจากแอดมิน</span>
+              </button>
+            )}
+
+            {requestFormOpen && (
+              <form
+                onSubmit={handleRequestAccess}
+                className="space-y-3 rounded-2xl border border-slate-200/90 bg-slate-50/80 p-4 text-left dark:border-slate-800 dark:bg-slate-950/60"
+              >
+                <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  แจ้งข้อมูลให้แอดมินตรวจสอบและปลดล็อก
+                </p>
+                <input
+                  type="text"
+                  required
+                  maxLength={80}
+                  value={reqName}
+                  onChange={(e) => setReqName(e.target.value)}
+                  placeholder="ชื่อของคุณ *"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <input
+                  type="text"
+                  required
+                  maxLength={100}
+                  value={reqContact}
+                  onChange={(e) => setReqContact(e.target.value)}
+                  placeholder="LINE ID หรือเบอร์โทรติดต่อ *"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <input
+                  type="email"
+                  value={reqEmail}
+                  onChange={(e) => setReqEmail(e.target.value)}
+                  placeholder="อีเมลที่จะใช้สมัคร (ไม่บังคับ)"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <input
+                  type="text"
+                  maxLength={250}
+                  value={reqNote}
+                  onChange={(e) => setReqNote(e.target.value)}
+                  placeholder="รู้จักจากไหน / ข้อความถึงเจ้าของเว็บ"
+                  className="h-11 w-full rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="submit"
+                    disabled={reqSubmitting}
+                    className="flex h-11 flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 text-sm font-bold text-white hover:bg-indigo-500 disabled:opacity-60"
+                  >
+                    <Send className="h-4 w-4" />
+                    <span>{reqSubmitting ? 'กำลังส่ง...' : 'ส่งคำขออนุญาต'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRequestFormOpen(false)}
+                    className="h-11 rounded-xl border border-slate-200 px-3.5 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:text-slate-300"
+                  >
+                    ยกเลิก
+                  </button>
+                </div>
+              </form>
+            )}
 
             {manualUnlockOpen ? (
               <div className="space-y-2.5 text-left">
@@ -211,7 +388,7 @@ function RegisterFormContent() {
                       verifyInvite(inviteCode, true);
                     }
                   }}
-                  placeholder="วางลิงก์เชิญเต็ม หรือ รหัสเชิญ (เช่น mr-...)"
+                  placeholder="วางลิงก์เชิญเต็ม หรือ รหัสเชิญ"
                   className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 font-mono text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
                 />
                 <button
@@ -225,10 +402,13 @@ function RegisterFormContent() {
             ) : (
               <button
                 type="button"
-                onClick={() => setManualUnlockOpen(true)}
+                onClick={() => {
+                  setManualUnlockOpen(true);
+                  setRequestFormOpen(false);
+                }}
                 className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
               >
-                มีรหัสเชิญอยู่แล้ว? กดเพื่อกรอกรหัสเชิญ
+                มีลิงก์หรือรหัสเชิญอยู่แล้ว? กดเพื่อกรอก
               </button>
             )}
           </div>
@@ -237,7 +417,11 @@ function RegisterFormContent() {
         {inviteRequired && inviteStatus === 'valid' && (
           <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-5 w-5 shrink-0" />
-            <span>ตรวจพบลิงก์เชิญที่ถูกต้อง พร้อมสร้างบัญชีได้เลย!</span>
+            <span>
+              {unlockType === 'permanent'
+                ? 'ตรวจพบลิงก์เชิญที่ถูกต้อง พร้อมสร้างบัญชีได้เลย'
+                : 'แอดมินปลดล็อกสิทธิ์ให้คุณแล้ว พร้อมสร้างบัญชีได้เลย'}
+            </span>
           </div>
         )}
 

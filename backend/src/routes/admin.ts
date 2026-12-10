@@ -1,5 +1,6 @@
+import crypto from 'crypto';
 import { Router } from 'express';
-import { AdminActionType, TicketStatus, UserRole } from '@prisma/client';
+import { AccessAttemptStatus, AdminActionType, TicketStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { getSupabaseAdmin } from '../config/supabase';
@@ -22,6 +23,10 @@ const updateUserStatusSchema = z.object({
 const replyTicketSchema = z.object({
   adminReply: z.string().trim().min(1, 'กรุณากรอกข้อความตอบกลับ').max(1500),
   status: z.enum(['IN_PROGRESS', 'RESOLVED']).default('RESOLVED'),
+});
+
+const accessDecisionSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT', 'BLOCK']),
 });
 
 router.get('/users', async (_req, res, next) => {
@@ -403,6 +408,136 @@ router.patch('/tickets/:id/reply', async (req, res, next) => {
           : 'ส่งคำตอบและอัปเดตสถานะเป็นกำลังดำเนินการแล้ว',
       ticket: updated,
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Unauthorized Access Attempts History & Admin Unlock Controls
+router.get('/access-attempts', async (_req, res, next) => {
+  try {
+    const attempts = await prisma.accessAttempt.findMany({
+      orderBy: { lastSeenAt: 'desc' },
+      take: 150,
+    });
+
+    const stats = {
+      totalPeople: attempts.length,
+      totalHits: attempts.reduce((sum, a) => sum + a.hitCount, 0),
+      blocked: attempts.filter((a) => a.status === AccessAttemptStatus.BLOCKED).length,
+      pending: attempts.filter((a) => a.status === AccessAttemptStatus.PENDING).length,
+      approved: attempts.filter((a) => a.status === AccessAttemptStatus.APPROVED).length,
+      rejected: attempts.filter((a) => a.status === AccessAttemptStatus.REJECTED).length,
+    };
+
+    res.json({ stats, attempts });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/access-attempts/:id/decision', async (req, res, next) => {
+  try {
+    const admin = req.authUser!;
+    const id = z.string().uuid('รหัสรายการไม่ถูกต้อง').parse(req.params.id);
+    const { decision } = accessDecisionSchema.parse(req.body ?? {});
+
+    const existing = await prisma.accessAttempt.findUnique({ where: { id } });
+    if (!existing) {
+      throw new AppError(404, 'ไม่พบประวัติการเข้าถึงนี้');
+    }
+
+    const targetLabel =
+      existing.requesterName || existing.requesterEmail || existing.ipAddress || 'ผู้เยี่ยมชม';
+
+    if (decision === 'APPROVE') {
+      const unlockToken =
+        existing.unlockToken && !existing.usedAt
+          ? existing.unlockToken
+          : `ok-${crypto.randomBytes(6).toString('hex')}`;
+
+      const updated = await prisma.accessAttempt.update({
+        where: { id },
+        data: {
+          status: AccessAttemptStatus.APPROVED,
+          unlockToken,
+          approvedByName: admin.displayName,
+          approvedAt: new Date(),
+          usedAt: null,
+        },
+      });
+
+      await prisma.adminActionLog
+        .create({
+          data: {
+            adminId: admin.id,
+            adminName: admin.displayName,
+            actionType: AdminActionType.APPROVE_ACCESS,
+            targetDisplayName: targetLabel,
+            summary: `ปลดล็อกสิทธิ์การเข้าสมัครให้ "${targetLabel}"`,
+            detail: existing.contactInfo
+              ? `ติดต่อ: ${existing.contactInfo}`
+              : `IP: ${existing.ipAddress || 'ไม่ทราบ'}`,
+          },
+        })
+        .catch(() => undefined);
+
+      return res.json({
+        message: `ปลดล็อกสิทธิ์ให้ "${targetLabel}" เรียบร้อยแล้ว (รีเฟรชหน้าเว็บเข้าได้เลย หรือส่งลิงก์ปลดล็อก 1 ครั้ง)`,
+        attempt: updated,
+      });
+    }
+
+    const nextStatus =
+      decision === 'REJECT' ? AccessAttemptStatus.REJECTED : AccessAttemptStatus.BLOCKED;
+    const updated = await prisma.accessAttempt.update({
+      where: { id },
+      data: {
+        status: nextStatus,
+        unlockToken: null,
+        approvedByName: admin.displayName,
+        approvedAt: new Date(),
+      },
+    });
+
+    await prisma.adminActionLog
+      .create({
+        data: {
+          adminId: admin.id,
+          adminName: admin.displayName,
+          actionType: AdminActionType.SECURITY_BLOCK,
+          targetDisplayName: targetLabel,
+          summary:
+            decision === 'REJECT'
+              ? `ปฏิเสธคำขอเข้าใช้งานของ "${targetLabel}"`
+              : `ยกเลิกการปลดล็อกและล็อก "${targetLabel}" กลับแล้ว`,
+          detail: `IP: ${existing.ipAddress || 'ไม่ทราบ'}`,
+        },
+      })
+      .catch(() => undefined);
+
+    return res.json({
+      message:
+        decision === 'REJECT'
+          ? `ปฏิเสธคำขอของ "${targetLabel}" แล้ว`
+          : `ล็อกการเข้าถึงของ "${targetLabel}" กลับแล้ว`,
+      attempt: updated,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.delete('/access-attempts/:id', async (req, res, next) => {
+  try {
+    const id = z.string().uuid('รหัสรายการไม่ถูกต้อง').parse(req.params.id);
+    const existing = await prisma.accessAttempt.findUnique({ where: { id } });
+    if (!existing) {
+      throw new AppError(404, 'ไม่พบประวัติการเข้าถึงนี้');
+    }
+
+    await prisma.accessAttempt.delete({ where: { id } });
+    res.json({ message: 'ลบประวัติการเข้าถึงรายการนี้แล้ว' });
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { AdminActionType, UserRole } from '@prisma/client';
+import { AccessAttemptStatus, AdminActionType, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import { env, isAdminEmail, isInviteGateEnabled } from '../config/env';
 import { prisma } from '../config/prisma';
@@ -13,6 +13,19 @@ const router = Router();
 
 const checkInviteSchema = z.object({
   inviteCode: z.string().optional().default(''),
+});
+
+const requestAccessSchema = z.object({
+  requesterName: z.string().trim().min(1, 'กรุณาระบุชื่อของคุณ').max(80),
+  contactInfo: z.string().trim().min(1, 'กรุณาระบุช่องทางติดต่อ (LINE หรือเบอร์โทร)').max(100),
+  requesterEmail: z
+    .string()
+    .trim()
+    .email('รูปแบบอีเมลไม่ถูกต้อง')
+    .or(z.literal(''))
+    .optional()
+    .default(''),
+  requestNote: z.string().trim().max(250).optional().default(''),
 });
 
 const checkOwnerVerifySchema = z.object({
@@ -70,19 +83,231 @@ function extractInviteCode(raw: string): string {
   return trimmed;
 }
 
-router.post('/check-invite', (req, res, next) => {
+function getUserAgent(req: { headers: Record<string, unknown> }): string | null {
+  const ua = req.headers['user-agent'];
+  return typeof ua === 'string' ? ua.slice(0, 240) : null;
+}
+
+async function recordUnauthorizedAttempt(params: {
+  ipAddress: string | null;
+  userAgent: string | null;
+  providedCode: string;
+}) {
+  try {
+    const safeCode = params.providedCode ? params.providedCode.slice(0, 60) : null;
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    if (params.ipAddress) {
+      const existing = await prisma.accessAttempt.findFirst({
+        where: {
+          ipAddress: params.ipAddress,
+          status: {
+            in: [
+              AccessAttemptStatus.BLOCKED,
+              AccessAttemptStatus.PENDING,
+              AccessAttemptStatus.REJECTED,
+            ],
+          },
+          lastSeenAt: { gte: oneDayAgo },
+        },
+        orderBy: { lastSeenAt: 'desc' },
+      });
+
+      if (existing) {
+        return await prisma.accessAttempt.update({
+          where: { id: existing.id },
+          data: {
+            hitCount: { increment: 1 },
+            lastSeenAt: new Date(),
+            userAgent: params.userAgent || existing.userAgent,
+            ...(safeCode ? { providedCode: safeCode } : {}),
+          },
+        });
+      }
+    }
+
+    return await prisma.accessAttempt.create({
+      data: {
+        ipAddress: params.ipAddress,
+        userAgent: params.userAgent,
+        providedCode: safeCode,
+        hitCount: 1,
+        status: AccessAttemptStatus.BLOCKED,
+      },
+    });
+  } catch {
+    return null;
+  }
+}
+
+router.post('/check-invite', async (req, res, next) => {
   try {
     const { inviteCode } = checkInviteSchema.parse(req.body ?? {});
     const required = isInviteGateEnabled();
     const extracted = extractInviteCode(inviteCode);
-    const valid = !required || safeTimingCompare(extracted, env.INVITE_CODE.trim());
+    const ipAddress = getClientIp(req);
+    const userAgent = getUserAgent(req);
 
-    res.json({
-      inviteRequired: required,
-      valid,
+    // 1. Invite gate off OR matches permanent owner invite code
+    if (!required || safeTimingCompare(extracted, env.INVITE_CODE.trim())) {
+      return res.json({
+        inviteRequired: required,
+        valid: true,
+        unlockType: 'permanent',
+      });
+    }
+
+    // 2. Matches an Admin-approved single-use personal unlock code (ok-...)
+    if (extracted.startsWith('ok-')) {
+      const approvedByToken = await prisma.accessAttempt
+        .findUnique({ where: { unlockToken: extracted } })
+        .catch(() => null);
+
+      if (
+        approvedByToken &&
+        approvedByToken.status === AccessAttemptStatus.APPROVED &&
+        !approvedByToken.usedAt
+      ) {
+        return res.json({
+          inviteRequired: true,
+          valid: true,
+          unlockType: 'approved_token',
+          unlockCode: approvedByToken.unlockToken,
+          requesterName: approvedByToken.requesterName,
+          requesterEmail: approvedByToken.requesterEmail,
+        });
+      }
+    }
+
+    // 3. Auto-unlock if Admin approved this visitor's IP and it hasn't been used yet
+    if (ipAddress) {
+      const approvedByIp = await prisma.accessAttempt
+        .findFirst({
+          where: {
+            ipAddress,
+            status: AccessAttemptStatus.APPROVED,
+            usedAt: null,
+          },
+          orderBy: { approvedAt: 'desc' },
+        })
+        .catch(() => null);
+
+      if (approvedByIp && approvedByIp.unlockToken) {
+        return res.json({
+          inviteRequired: true,
+          valid: true,
+          unlockType: 'approved_ip',
+          unlockCode: approvedByIp.unlockToken,
+          requesterName: approvedByIp.requesterName,
+          requesterEmail: approvedByIp.requesterEmail,
+        });
+      }
+    }
+
+    // 4. Unauthorized access attempt — record/increment for Admin audit panel
+    const recorded = await recordUnauthorizedAttempt({
+      ipAddress,
+      userAgent,
+      providedCode: extracted,
+    });
+
+    return res.json({
+      inviteRequired: true,
+      valid: false,
+      requestStatus: recorded?.status ?? AccessAttemptStatus.BLOCKED,
     });
   } catch (err) {
-    next(err);
+    return next(err);
+  }
+});
+
+router.post('/request-access', async (req, res, next) => {
+  try {
+    const body = requestAccessSchema.parse(req.body ?? {});
+    const ipAddress = getClientIp(req);
+    const userAgent = getUserAgent(req);
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+
+    if (ipAddress) {
+      const alreadyApproved = await prisma.accessAttempt.findFirst({
+        where: {
+          ipAddress,
+          status: AccessAttemptStatus.APPROVED,
+          usedAt: null,
+        },
+        orderBy: { approvedAt: 'desc' },
+      });
+
+      if (alreadyApproved && alreadyApproved.unlockToken) {
+        return res.json({
+          ok: true,
+          status: AccessAttemptStatus.APPROVED,
+          unlockCode: alreadyApproved.unlockToken,
+          message: 'แอดมินปลดล็อกสิทธิ์ให้คุณแล้ว สามารถสมัครสมาชิกได้ทันที',
+        });
+      }
+
+      const existing = await prisma.accessAttempt.findFirst({
+        where: {
+          ipAddress,
+          status: {
+            in: [
+              AccessAttemptStatus.BLOCKED,
+              AccessAttemptStatus.PENDING,
+              AccessAttemptStatus.REJECTED,
+            ],
+          },
+          lastSeenAt: { gte: oneDayAgo },
+        },
+        orderBy: { lastSeenAt: 'desc' },
+      });
+
+      if (existing?.status === AccessAttemptStatus.REJECTED) {
+        throw new AppError(403, 'คำขอเข้าใช้งานของคุณไม่ได้รับการอนุมัติจากเจ้าของเว็บ');
+      }
+
+      if (existing) {
+        await prisma.accessAttempt.update({
+          where: { id: existing.id },
+          data: {
+            status: AccessAttemptStatus.PENDING,
+            requesterName: body.requesterName,
+            contactInfo: body.contactInfo,
+            requesterEmail: body.requesterEmail ? body.requesterEmail.toLowerCase() : null,
+            requestNote: body.requestNote || null,
+            userAgent: userAgent || existing.userAgent,
+            lastSeenAt: new Date(),
+          },
+        });
+
+        return res.status(200).json({
+          ok: true,
+          status: AccessAttemptStatus.PENDING,
+          message: 'ส่งคำขออนุญาตถึงเจ้าของเว็บเรียบร้อยแล้ว รอแอดมินปลดล็อกได้เลยครับ',
+        });
+      }
+    }
+
+    await prisma.accessAttempt.create({
+      data: {
+        ipAddress,
+        userAgent,
+        status: AccessAttemptStatus.PENDING,
+        requesterName: body.requesterName,
+        contactInfo: body.contactInfo,
+        requesterEmail: body.requesterEmail ? body.requesterEmail.toLowerCase() : null,
+        requestNote: body.requestNote || null,
+        hitCount: 1,
+      },
+    });
+
+    return res.status(201).json({
+      ok: true,
+      status: AccessAttemptStatus.PENDING,
+      message: 'ส่งคำขออนุญาตถึงเจ้าของเว็บเรียบร้อยแล้ว รอแอดมินปลดล็อกได้เลยครับ',
+    });
+  } catch (err) {
+    return next(err);
   }
 });
 
@@ -140,13 +365,48 @@ router.post('/register', async (req, res, next) => {
     const normalizedEmail = body.email.toLowerCase();
     const signupIp = getClientIp(req);
 
+    let approvedAttemptId: string | null = null;
+
     if (isInviteGateEnabled()) {
       const provided = extractInviteCode(body.inviteCode);
-      if (!provided || !safeTimingCompare(provided, env.INVITE_CODE.trim())) {
-        throw new AppError(
-          403,
-          'ลิงก์หรือรหัสเชิญไม่ถูกต้อง เว็บนี้สงวนสิทธิ์เฉพาะผู้ที่ได้รับลิงก์เชิญเท่านั้น'
-        );
+      const matchesPermanent = Boolean(
+        provided && safeTimingCompare(provided, env.INVITE_CODE.trim())
+      );
+
+      if (!matchesPermanent) {
+        let approvedAttempt = null;
+        if (provided && provided.startsWith('ok-')) {
+          approvedAttempt = await prisma.accessAttempt.findUnique({
+            where: { unlockToken: provided },
+          });
+        } else if (signupIp) {
+          approvedAttempt = await prisma.accessAttempt.findFirst({
+            where: {
+              ipAddress: signupIp,
+              status: AccessAttemptStatus.APPROVED,
+              usedAt: null,
+            },
+            orderBy: { approvedAt: 'desc' },
+          });
+        }
+
+        if (
+          !approvedAttempt ||
+          approvedAttempt.status !== AccessAttemptStatus.APPROVED ||
+          approvedAttempt.usedAt
+        ) {
+          await recordUnauthorizedAttempt({
+            ipAddress: signupIp,
+            userAgent: getUserAgent(req),
+            providedCode: provided,
+          });
+          throw new AppError(
+            403,
+            'ลิงก์หรือรหัสเชิญไม่ถูกต้อง เว็บนี้สงวนสิทธิ์เฉพาะผู้ที่ได้รับลิงก์เชิญหรือได้รับอนุญาตจากแอดมินเท่านั้น'
+          );
+        }
+
+        approvedAttemptId = approvedAttempt.id;
       }
     }
 
@@ -244,6 +504,15 @@ router.post('/register', async (req, res, next) => {
         timezone: body.timezone || 'Asia/Bangkok',
       },
     });
+
+    if (approvedAttemptId) {
+      await prisma.accessAttempt
+        .update({
+          where: { id: approvedAttemptId },
+          data: { usedAt: new Date() },
+        })
+        .catch(() => undefined);
+    }
 
     res.status(201).json({
       message: 'สมัครสมาชิกสำเร็จ',

@@ -10,6 +10,7 @@ import {
   Database,
   Globe,
   Link2,
+  Lock,
   Mail,
   MessageSquare,
   MessageSquareWarning,
@@ -19,17 +20,22 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Smartphone,
   Trash2,
+  Unlock,
   UserCheck,
   UserPlus,
   Users,
   UserX,
+  XCircle,
 } from 'lucide-react';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import {
+  AdminAccessAttemptItem,
+  AdminAccessAttemptsResponse,
   AdminTicketItem,
   AdminTicketsResponse,
   AdminUserRecord,
@@ -37,8 +43,21 @@ import {
   ProfileResponse,
 } from '@/lib/types';
 
-type AdminTab = 'tickets' | 'signups' | 'accounts';
+type AdminTab = 'tickets' | 'unauthorized' | 'signups' | 'accounts';
 type StatusFilter = 'all' | 'online' | 'active' | 'disabled';
+type AttemptFilter = 'all' | 'PENDING' | 'BLOCKED' | 'APPROVED' | 'REJECTED';
+
+function parseDeviceLabel(ua: string | null): string {
+  if (!ua) return 'ไม่ทราบอุปกรณ์';
+  const low = ua.toLowerCase();
+  if (low.includes('iphone')) return 'iPhone';
+  if (low.includes('ipad')) return 'iPad';
+  if (low.includes('android')) return 'Android';
+  if (low.includes('windows')) return 'Windows PC';
+  if (low.includes('mac os') || low.includes('macintosh')) return 'Mac';
+  if (low.includes('linux')) return 'Linux';
+  return ua.slice(0, 32);
+}
 
 const QUICK_REPLIES = [
   'เราได้แก้ไขปัญหานี้ให้เรียบร้อยแล้วครับ ลองรีเฟรชหน้าเว็บดูได้เลย!',
@@ -64,9 +83,12 @@ export default function AdminPage() {
 
   const [activeTab, setActiveTab] = useState<AdminTab>('tickets');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [attemptFilter, setAttemptFilter] = useState<AttemptFilter>('all');
   const [search, setSearch] = useState('');
   const [usersData, setUsersData] = useState<AdminUsersResponse | null>(null);
   const [ticketsData, setTicketsData] = useState<AdminTicketsResponse | null>(null);
+  const [attemptsData, setAttemptsData] = useState<AdminAccessAttemptsResponse | null>(null);
+  const [copiedUnlockId, setCopiedUnlockId] = useState<string | null>(null);
   const [storageInfo, setStorageInfo] = useState<{
     usedMb: number;
     limitMb: number;
@@ -93,7 +115,7 @@ export default function AdminPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, tRes, pRes, sRes] = await Promise.all([
+      const [uRes, tRes, pRes, sRes, aRes] = await Promise.all([
         apiFetch<AdminUsersResponse>('/api/admin/users'),
         apiFetch<AdminTicketsResponse>('/api/admin/tickets'),
         apiFetch<ProfileResponse>('/api/profile').catch(() => null),
@@ -109,10 +131,12 @@ export default function AdminPage() {
             notificationLogs: number;
           };
         }>('/api/admin/storage').catch(() => null),
+        apiFetch<AdminAccessAttemptsResponse>('/api/admin/access-attempts').catch(() => null),
       ]);
       setUsersData(uRes);
       setTicketsData(tRes);
       if (sRes) setStorageInfo(sRes);
+      if (aRes) setAttemptsData(aRes);
       if (pRes?.invite?.code && typeof window !== 'undefined') {
         setInviteShareUrl(
           `${window.location.origin}/register?invite=${encodeURIComponent(pRes.invite.code)}`
@@ -233,6 +257,55 @@ export default function AdminPage() {
     }
   };
 
+  const handleAccessDecision = async (
+    attempt: AdminAccessAttemptItem,
+    decision: 'APPROVE' | 'REJECT' | 'BLOCK'
+  ) => {
+    setBusyId(attempt.id);
+    try {
+      const res = await apiFetch<{ message: string; attempt: AdminAccessAttemptItem }>(
+        `/api/admin/access-attempts/${attempt.id}/decision`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ decision }),
+        }
+      );
+      showToast({ message: res.message, type: decision === 'APPROVE' ? 'success' : 'info' });
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ดำเนินการไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteAttempt = async (id: string) => {
+    setBusyId(id);
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/admin/access-attempts/${id}`, {
+        method: 'DELETE',
+      });
+      showToast({ message: res.message, type: 'info' });
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ลบประวัติไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const filteredAttempts = useMemo(() => {
+    if (!attemptsData) return [];
+    if (attemptFilter === 'all') return attemptsData.attempts;
+    return attemptsData.attempts.filter((a) => a.status === attemptFilter);
+  }, [attemptsData, attemptFilter]);
+
   const filteredUsers = useMemo(() => {
     if (!usersData) return [];
     const q = search.trim().toLowerCase();
@@ -270,6 +343,8 @@ export default function AdminPage() {
   }
 
   const openTicketCount = (ticketsData?.stats.open ?? 0) + (ticketsData?.stats.inProgress ?? 0);
+  const unauthorizedCount = (attemptsData?.stats.blocked ?? 0) + (attemptsData?.stats.pending ?? 0);
+  const pendingAccessCount = attemptsData?.stats.pending ?? 0;
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
@@ -282,8 +357,8 @@ export default function AdminPage() {
           ผู้ดูแลระบบ
         </h1>
 
-        {/* 5 Live Summary Metrics */}
-        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
+        {/* 6 Live Summary Metrics */}
+        <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-3">
             <p className="flex items-center justify-center gap-1 text-xs font-bold text-emerald-600 dark:text-emerald-300">
               <Radio className="h-3.5 w-3.5 animate-pulse" />
@@ -320,7 +395,7 @@ export default function AdminPage() {
               {usersData?.stats.disabled ?? 0}
             </p>
           </div>
-          <div className="col-span-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3 sm:col-span-1">
+          <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-3">
             <p className="flex items-center justify-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-300">
               <MessageSquareWarning className="h-3.5 w-3.5" />
               <span>รอตอบปัญหา</span>
@@ -329,6 +404,24 @@ export default function AdminPage() {
               {openTicketCount}
             </p>
           </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('unauthorized')}
+            className="rounded-2xl border border-violet-500/30 bg-violet-500/10 p-3 text-center transition hover:border-violet-500/60"
+          >
+            <p className="flex items-center justify-center gap-1 text-xs font-bold text-violet-700 dark:text-violet-300">
+              <Lock className="h-3.5 w-3.5" />
+              <span>เข้าไม่มีสิทธิ์</span>
+            </p>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-violet-800 dark:text-violet-200">
+              {attemptsData?.stats.totalPeople ?? 0}
+            </p>
+            {(attemptsData?.stats.totalHits ?? 0) > 0 && (
+              <p className="text-[10px] font-semibold text-violet-600/90 dark:text-violet-300/80">
+                รวม {attemptsData?.stats.totalHits} ครั้ง
+              </p>
+            )}
+          </button>
         </div>
 
         {/* Private Invite Link Bar for Admin */}
@@ -399,21 +492,21 @@ export default function AdminPage() {
         )}
       </section>
 
-      {/* Big 3-Tab Admin Console Switcher */}
-      <div className="grid grid-cols-1 gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 sm:grid-cols-3">
+      {/* 4-Tab Admin Console Switcher */}
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => setActiveTab('tickets')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:text-sm ${
             activeTab === 'tickets'
               ? 'bg-amber-500 text-slate-950 shadow-sm'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
           }`}
         >
-          <MessageSquareWarning className="h-4 w-4" />
-          <span>เรื่องร้องเรียน/แจ้งปัญหา</span>
+          <MessageSquareWarning className="h-4 w-4 shrink-0" />
+          <span className="truncate">แจ้งปัญหา</span>
           {openTicketCount > 0 && (
-            <span className="rounded-full bg-rose-600 px-2 py-0.5 text-[11px] font-bold text-white">
+            <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold text-white">
               {openTicketCount}
             </span>
           )}
@@ -421,28 +514,52 @@ export default function AdminPage() {
 
         <button
           type="button"
+          onClick={() => setActiveTab('unauthorized')}
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:text-sm ${
+            activeTab === 'unauthorized'
+              ? 'bg-violet-600 text-white shadow-sm'
+              : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
+          }`}
+        >
+          <Lock className="h-4 w-4 shrink-0" />
+          <span className="truncate">เข้าไม่มีสิทธิ์</span>
+          {unauthorizedCount > 0 && (
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                pendingAccessCount > 0
+                  ? 'bg-amber-400 text-slate-950'
+                  : 'bg-slate-900/20 text-current dark:bg-white/20'
+              }`}
+            >
+              {unauthorizedCount}
+            </span>
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setActiveTab('signups')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:text-sm ${
             activeTab === 'signups'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
           }`}
         >
-          <UserPlus className="h-4 w-4" />
-          <span>ประวัติการสมัคร & ออนไลน์</span>
+          <UserPlus className="h-4 w-4 shrink-0" />
+          <span className="truncate">ประวัติสมัคร</span>
         </button>
 
         <button
           type="button"
           onClick={() => setActiveTab('accounts')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:text-sm ${
             activeTab === 'accounts'
               ? 'bg-rose-600 text-white shadow-sm'
               : 'text-slate-600 hover:text-slate-900 dark:text-slate-300'
           }`}
         >
-          <Ban className="h-4 w-4" />
-          <span>ระงับ / เปิดบัญชีผู้ใช้</span>
+          <Ban className="h-4 w-4 shrink-0" />
+          <span className="truncate">ระงับ / ลบบัญชี</span>
         </button>
       </div>
 
@@ -569,8 +686,223 @@ export default function AdminPage() {
         </div>
       )}
 
-      {/* TAB 2 & TAB 3: Signup History + Online Users + Ban/Unban Accounts */}
-      {activeTab !== 'tickets' && (
+      {/* TAB 2: Unauthorized Access Attempts & Admin Unlock Panel */}
+      {activeTab === 'unauthorized' && (
+        <div className="space-y-4">
+          <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-base font-bold text-slate-900 dark:text-white">
+                ประวัติคนพยายามเข้าสมัครโดยไม่มีลิงก์ ({attemptsData?.stats.totalPeople ?? 0} รายการ •{' '}
+                {attemptsData?.stats.totalHits ?? 0} ครั้ง)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                กดปลดล็อกเพื่อให้คนนั้นรีเฟรชหน้าเว็บแล้วสมัครได้ทันที หรือส่งลิงก์ปลดล็อกใช้ครั้งเดียวให้
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {(
+                [
+                  { id: 'all', label: `ทั้งหมด (${attemptsData?.stats.totalPeople ?? 0})` },
+                  { id: 'PENDING', label: `ขออนุญาต (${attemptsData?.stats.pending ?? 0})` },
+                  { id: 'BLOCKED', label: `โดนล็อก (${attemptsData?.stats.blocked ?? 0})` },
+                  { id: 'APPROVED', label: `ปลดล็อกแล้ว (${attemptsData?.stats.approved ?? 0})` },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setAttemptFilter(f.id)}
+                  className={`h-9 rounded-xl px-3 text-xs font-bold transition ${
+                    attemptFilter === f.id
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                      : 'border border-slate-200 bg-white text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {loading ? (
+            <div className="h-28 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+          ) : filteredAttempts.length === 0 ? (
+            <div className="surface-card py-12 text-center text-sm text-slate-500 dark:text-slate-400">
+              ยังไม่มีประวัติการเข้าถึงโดยไม่ได้รับอนุญาตในหมวดนี้
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredAttempts.map((a) => {
+                const isBusy = busyId === a.id;
+                const unlockUrl =
+                  a.unlockToken && typeof window !== 'undefined'
+                    ? `${window.location.origin}/register?invite=${encodeURIComponent(a.unlockToken)}`
+                    : null;
+
+                return (
+                  <article
+                    key={a.id}
+                    className={`surface-card p-4 sm:p-5 ${
+                      a.status === 'PENDING'
+                        ? 'border-amber-500/40'
+                        : a.status === 'APPROVED'
+                          ? 'border-emerald-500/35'
+                          : ''
+                    }`}
+                  >
+                    <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-lg px-2.5 py-0.5 text-xs font-bold ${
+                              a.status === 'PENDING'
+                                ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                : a.status === 'APPROVED'
+                                  ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                  : a.status === 'REJECTED'
+                                    ? 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                            }`}
+                          >
+                            {a.status === 'PENDING'
+                              ? 'ส่งคำขออนุญาต'
+                              : a.status === 'APPROVED'
+                                ? a.usedAt
+                                  ? 'ปลดล็อกแล้ว (สมัครแล้ว)'
+                                  : 'ปลดล็อกแล้ว (รอสมัคร)'
+                                : a.status === 'REJECTED'
+                                  ? 'ปฏิเสธแล้ว'
+                                  : 'โดนล็อกทันที'}
+                          </span>
+                          <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            พยายามเข้า {a.hitCount} ครั้ง
+                          </span>
+                          <span className="text-xs text-slate-400">
+                            ล่าสุด {formatThaiDateTime(a.lastSeenAt)}
+                          </span>
+                        </div>
+
+                        {a.requesterName ? (
+                          <div className="rounded-xl bg-amber-500/8 p-3 text-xs text-slate-700 dark:text-slate-200">
+                            <p className="font-bold text-slate-900 dark:text-white">
+                              ผู้ขอเข้าใช้: {a.requesterName}
+                            </p>
+                            {a.contactInfo && <p className="mt-0.5">ติดต่อ: {a.contactInfo}</p>}
+                            {a.requesterEmail && <p className="mt-0.5">อีเมล: {a.requesterEmail}</p>}
+                            {a.requestNote && (
+                              <p className="mt-1 italic text-slate-600 dark:text-slate-300">
+                                “{a.requestNote}”
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">
+                            ผู้เยี่ยมชมไม่ระบุชื่อ (เข้าหน้า /register โดยไม่มีลิงก์)
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="inline-flex items-center gap-1 font-mono">
+                            <Globe className="h-3.5 w-3.5" />
+                            IP: {a.ipAddress || 'ไม่ทราบ'}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Smartphone className="h-3.5 w-3.5" />
+                            {parseDeviceLabel(a.userAgent)}
+                          </span>
+                          {a.providedCode && (
+                            <span className="rounded bg-rose-500/10 px-1.5 py-0.5 font-mono text-[11px] text-rose-600 dark:text-rose-300">
+                              รหัสที่ลองกรอก: {a.providedCode}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 sm:flex-col sm:items-end">
+                        {a.status !== 'APPROVED' ? (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleAccessDecision(a, 'APPROVE')}
+                            className="flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm hover:bg-emerald-500 disabled:opacity-50"
+                          >
+                            <Unlock className="h-3.5 w-3.5" />
+                            <span>ปลดล็อกให้เข้าได้</span>
+                          </button>
+                        ) : (
+                          <>
+                            {unlockUrl && !a.usedAt && (
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  await navigator.clipboard.writeText(unlockUrl).catch(() => undefined);
+                                  setCopiedUnlockId(a.id);
+                                  showToast({
+                                    message: 'คัดลอกลิงก์ปลดล็อก (ใช้ได้ 1 ครั้ง) แล้ว!',
+                                    type: 'success',
+                                  });
+                                  window.setTimeout(() => setCopiedUnlockId(null), 2000);
+                                }}
+                                className="flex h-10 items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 text-xs font-bold text-white hover:bg-indigo-500"
+                              >
+                                {copiedUnlockId === a.id ? (
+                                  <Check className="h-3.5 w-3.5" />
+                                ) : (
+                                  <Copy className="h-3.5 w-3.5" />
+                                )}
+                                <span>
+                                  {copiedUnlockId === a.id ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์ปลดล็อก'}
+                                </span>
+                              </button>
+                            )}
+                            {!a.usedAt && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleAccessDecision(a, 'BLOCK')}
+                                className="flex h-9 items-center gap-1 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3 text-xs font-bold text-rose-600 hover:bg-rose-500/20 dark:text-rose-300"
+                              >
+                                <Lock className="h-3.5 w-3.5" />
+                                <span>ล็อกกลับ</span>
+                              </button>
+                            )}
+                          </>
+                        )}
+
+                        <div className="flex items-center gap-1.5">
+                          {(a.status === 'PENDING' || a.status === 'BLOCKED') && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleAccessDecision(a, 'REJECT')}
+                              className="flex h-9 items-center gap-1 rounded-xl border border-slate-200 px-2.5 text-xs font-semibold text-slate-600 hover:border-rose-400 hover:text-rose-600 dark:border-slate-700 dark:text-slate-300"
+                            >
+                              <XCircle className="h-3.5 w-3.5" />
+                              <span>ปฏิเสธ</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => handleDeleteAttempt(a.id)}
+                            title="ลบประวัติรายการนี้"
+                            className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 text-slate-400 hover:border-rose-400 hover:text-rose-500 dark:border-slate-700"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 3 & TAB 4: Signup History + Online Users + Ban/Unban Accounts */}
+      {(activeTab === 'signups' || activeTab === 'accounts') && (
         <>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="relative flex-1">

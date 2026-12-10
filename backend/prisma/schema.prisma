@@ -47,6 +47,14 @@ enum AdminActionType {
   REPLY_TICKET
   RESOLVE_TICKET
   SECURITY_BLOCK
+  APPROVE_ACCESS
+}
+
+enum AccessAttemptStatus {
+  BLOCKED
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 model User {
@@ -270,4 +278,27 @@ model SupportMessage {
 
   @@index([createdAt])
   @@index([userId])
+}
+
+model AccessAttempt {
+  id             String              @id @default(uuid()) @db.Uuid
+  ipAddress      String?
+  userAgent      String?
+  providedCode   String?
+  hitCount       Int                 @default(1)
+  status         AccessAttemptStatus @default(BLOCKED)
+  requesterName  String?
+  requesterEmail String?
+  contactInfo    String?
+  requestNote    String?
+  unlockToken    String?             @unique
+  approvedByName String?
+  approvedAt     DateTime?
+  usedAt         DateTime?
+  lastSeenAt     DateTime            @default(now())
+  createdAt      DateTime            @default(now())
+
+  @@index([ipAddress, status])
+  @@index([status, createdAt])
+  @@index([lastSeenAt])
 }

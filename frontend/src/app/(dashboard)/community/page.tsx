@@ -546,8 +546,9 @@ export default function CommunityPage() {
           ) : (
             <div className="space-y-3">
               {data.adminActions.map((act) => {
-                const isBan = act.actionType === 'BAN_USER';
-                const isResolve = act.actionType === 'RESOLVE_TICKET';
+                const isBan = act.actionType === 'BAN_USER' || act.actionType === 'SECURITY_BLOCK';
+                const isResolve =
+                  act.actionType === 'RESOLVE_TICKET' || act.actionType === 'APPROVE_ACCESS';
 
                 return (
                   <div

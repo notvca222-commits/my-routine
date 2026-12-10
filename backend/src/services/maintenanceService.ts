@@ -6,6 +6,8 @@ const FREE_TIER_LIMIT_MB = 500;
 const RETENTION_DAYS_HISTORY = 760; // Keep full 2 calendar years + buffer (~25 months)
 const RETENTION_DAYS_NOTIF_LOG = 60;
 const RETENTION_DAYS_ADMIN_LOG = 180;
+const RETENTION_DAYS_ACCESS_ATTEMPTS = 90;
+const MAX_ACCESS_ATTEMPTS_KEPT = 200; // Caps unauthorized visit logs under ~40 KB total
 const MAX_SUPPORT_IMAGES_KEPT = 50; // Keeps total user encouragement photos < ~1 MB
 
 let lastAutoCleanupMs = 0;
@@ -19,6 +21,7 @@ export interface StorageCleanupResult {
   deletedNotificationLogs: number;
   deletedAdminLogs: number;
   deletedResolvedTickets: number;
+  deletedAccessAttempts: number;
   trimmedSupportImages: number;
 }
 
@@ -29,17 +32,36 @@ export async function runDatabaseRetentionCleanup(
   const cutoffHistoryDate = shiftDateStr(todayUtc, -RETENTION_DAYS_HISTORY);
   const notifCutoff = new Date(now.getTime() - RETENTION_DAYS_NOTIF_LOG * 86400_000);
   const adminLogCutoff = new Date(now.getTime() - RETENTION_DAYS_ADMIN_LOG * 86400_000);
+  const accessCutoff = new Date(now.getTime() - RETENTION_DAYS_ACCESS_ATTEMPTS * 86400_000);
 
-  const [hourlyDel, dailyDel, overrideDel, notifDel, adminLogDel, ticketDel] = await Promise.all([
-    prisma.hourlySlot.deleteMany({ where: { logDate: { lt: cutoffHistoryDate } } }),
-    prisma.dailyLog.deleteMany({ where: { logDate: { lt: cutoffHistoryDate } } }),
-    prisma.routineDayOverride.deleteMany({ where: { logDate: { lt: cutoffHistoryDate } } }),
-    prisma.notificationLog.deleteMany({ where: { sentAt: { lt: notifCutoff } } }),
-    prisma.adminActionLog.deleteMany({ where: { createdAt: { lt: adminLogCutoff } } }),
-    prisma.supportTicket.deleteMany({
-      where: { status: TicketStatus.RESOLVED, updatedAt: { lt: adminLogCutoff } },
-    }),
-  ]);
+  const [hourlyDel, dailyDel, overrideDel, notifDel, adminLogDel, ticketDel, oldAccessDel] =
+    await Promise.all([
+      prisma.hourlySlot.deleteMany({ where: { logDate: { lt: cutoffHistoryDate } } }),
+      prisma.dailyLog.deleteMany({ where: { logDate: { lt: cutoffHistoryDate } } }),
+      prisma.routineDayOverride.deleteMany({ where: { logDate: { lt: cutoffHistoryDate } } }),
+      prisma.notificationLog.deleteMany({ where: { sentAt: { lt: notifCutoff } } }),
+      prisma.adminActionLog.deleteMany({ where: { createdAt: { lt: adminLogCutoff } } }),
+      prisma.supportTicket.deleteMany({
+        where: { status: TicketStatus.RESOLVED, updatedAt: { lt: adminLogCutoff } },
+      }),
+      prisma.accessAttempt.deleteMany({
+        where: { lastSeenAt: { lt: accessCutoff } },
+      }),
+    ]);
+
+  // Also cap total AccessAttempt rows at latest 200 so bots can never bloat the DB
+  let cappedAccessDeleted = 0;
+  const overflowAttempts = await prisma.accessAttempt.findMany({
+    orderBy: { lastSeenAt: 'desc' },
+    skip: MAX_ACCESS_ATTEMPTS_KEPT,
+    select: { id: true },
+  });
+  if (overflowAttempts.length > 0) {
+    const delOverflow = await prisma.accessAttempt.deleteMany({
+      where: { id: { in: overflowAttempts.map((a) => a.id) } },
+    });
+    cappedAccessDeleted = delOverflow.count;
+  }
 
   // Keep encouragement text forever, but trim images beyond the latest 50 photo posts to protect 500MB free tier
   let trimmedSupportImages = 0;
@@ -66,6 +88,7 @@ export async function runDatabaseRetentionCleanup(
     deletedNotificationLogs: notifDel.count,
     deletedAdminLogs: adminLogDel.count,
     deletedResolvedTickets: ticketDel.count,
+    deletedAccessAttempts: oldAccessDel.count + cappedAccessDeleted,
     trimmedSupportImages,
   };
 }
@@ -87,17 +110,25 @@ export async function maybeRunDailyCleanup(now: Date = new Date()): Promise<Stor
 }
 
 export async function getDatabaseStorageOverview() {
-  const [sizeRow, hourlyCount, dailyLogCount, supportCount, supportPhotoCount, notifLogCount] =
-    await Promise.all([
-      prisma
-        .$queryRaw<Array<{ size_bytes: bigint }>>`SELECT pg_database_size(current_database()) AS size_bytes`
-        .catch(() => [{ size_bytes: BigInt(0) }]),
-      prisma.hourlySlot.count(),
-      prisma.dailyLog.count(),
-      prisma.supportMessage.count(),
-      prisma.supportMessage.count({ where: { imageUrl: { not: null } } }),
-      prisma.notificationLog.count(),
-    ]);
+  const [
+    sizeRow,
+    hourlyCount,
+    dailyLogCount,
+    supportCount,
+    supportPhotoCount,
+    notifLogCount,
+    accessAttemptsCount,
+  ] = await Promise.all([
+    prisma
+      .$queryRaw<Array<{ size_bytes: bigint }>>`SELECT pg_database_size(current_database()) AS size_bytes`
+      .catch(() => [{ size_bytes: BigInt(0) }]),
+    prisma.hourlySlot.count(),
+    prisma.dailyLog.count(),
+    prisma.supportMessage.count(),
+    prisma.supportMessage.count({ where: { imageUrl: { not: null } } }),
+    prisma.notificationLog.count(),
+    prisma.accessAttempt.count(),
+  ]);
 
   const bytes = Number(sizeRow[0]?.size_bytes ?? 0);
   const usedMb = Math.round((bytes / (1024 * 1024)) * 100) / 100;
@@ -114,6 +145,7 @@ export async function getDatabaseStorageOverview() {
       supportMessages: supportCount,
       supportPhotos: supportPhotoCount,
       notificationLogs: notifLogCount,
+      accessAttempts: accessAttemptsCount,
     },
   };
 }

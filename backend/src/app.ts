@@ -87,8 +87,17 @@ export function createApp() {
     message: { error: 'ส่งคำขอสมัครสมาชิกถี่เกินไป กรุณารอสักครู่' },
   });
 
+  const strictRequestAccessLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'ส่งคำขออนุญาตถี่เกินไป กรุณารอสักครู่แล้วลองใหม่' },
+  });
+
   app.use('/api/auth/verify-owner-code', strictOwnerVerifyLimiter);
   app.use('/api/auth/register', strictRegisterLimiter);
+  app.use('/api/auth/request-access', strictRequestAccessLimiter);
   app.use(
     '/api/auth',
     rateLimit({
