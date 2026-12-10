@@ -15,6 +15,7 @@ import {
   ProfileResponse,
   Routine,
   RoutineDayOverride,
+  SupportMessageItem,
   TodayResponse,
   WeeklyResponse,
 } from './types';
@@ -66,6 +67,7 @@ interface PreviewState {
   adminUsers: AdminUserRecord[];
   adminActions: AdminActionLogItem[];
   tickets: AdminTicketItem[];
+  supportMessages: SupportMessageItem[];
   displayName: string;
   avatarUrl: string | null;
   pushDevicesCount: number;
@@ -488,6 +490,30 @@ function buildInitialState(): PreviewState {
     adminUsers,
     adminActions,
     tickets,
+    supportMessages: [
+      {
+        id: 'sup-demo-1',
+        userId: 'preview-friend-1',
+        displayName: 'มิน',
+        avatarUrl: null,
+        role: 'USER',
+        message: 'เว็บใช้ง่ายมากเลยครับ โดยเฉพาะตาราง 24 ชม. กับกราฟรายรับรายจ่าย สู้ๆ นะครับ รอเวอร์ชันแอปในอนาคตเลย!',
+        imageUrl: null,
+        isMine: false,
+        createdAt: new Date(Date.now() - 4 * 3600_000).toISOString(),
+      },
+      {
+        id: 'sup-demo-2',
+        userId: 'preview-friend-2',
+        displayName: 'บอส',
+        avatarUrl: null,
+        role: 'USER',
+        message: 'เป็นกำลังใจให้พัฒนาต่อไปนะครับ เดี๋ยวช่วยแชร์ให้เพื่อนในเซกชันใช้ด้วย!',
+        imageUrl: null,
+        isMine: false,
+        createdAt: new Date(Date.now() - 18 * 3600_000).toISOString(),
+      },
+    ],
     displayName: 'ผู้ทดลองใช้งาน',
     avatarUrl: null,
     pushDevicesCount: 0,
@@ -1421,6 +1447,7 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         repliedAt: t.repliedAt,
         createdAt: t.createdAt,
       })),
+      supportMessages: state.supportMessages || [],
     };
     return res as T;
   }
@@ -1453,6 +1480,34 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       message: 'ส่งเรื่องแจ้งปัญหาถึงแอดมินเรียบร้อยแล้ว แอดมินจะตรวจสอบและตอบกลับโดยเร็วครับ',
       ticket: created,
     } as T;
+  }
+
+  if (pathname === '/api/community/support' && method === 'POST') {
+    if (!state.supportMessages) state.supportMessages = [];
+    const created: SupportMessageItem = {
+      id: `sup-${Date.now()}`,
+      userId: 'preview-member',
+      displayName: state.displayName,
+      avatarUrl: state.avatarUrl ?? null,
+      role: 'USER',
+      message: String(body.message || '').trim(),
+      imageUrl: body.imageUrl || null,
+      isMine: true,
+      createdAt: new Date().toISOString(),
+    };
+    state.supportMessages.unshift(created);
+    saveState(state);
+    return {
+      message: 'ขอบคุณสำหรับกำลังใจและการสนับสนุนมากๆ ครับ!',
+      supportMessage: created,
+    } as T;
+  }
+
+  if (pathname.startsWith('/api/community/support/') && method === 'DELETE') {
+    const id = pathname.split('/')[4];
+    state.supportMessages = (state.supportMessages || []).filter((m) => m.id !== id);
+    saveState(state);
+    return { message: 'ลบข้อความเรียบร้อยแล้ว' } as T;
   }
 
   // Admin Console Mock APIs are PERMANENTLY blocked in User Demo Mode

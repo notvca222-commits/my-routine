@@ -470,6 +470,18 @@ export interface SupportTicketItem {
   createdAt: string;
 }
 
+export interface SupportMessageItem {
+  id: string;
+  userId: string;
+  displayName: string;
+  avatarUrl: string | null;
+  role: UserRole;
+  message: string;
+  imageUrl: string | null;
+  isMine: boolean;
+  createdAt: string;
+}
+
 export interface CommunityOverviewResponse {
   stats: {
     totalUsers: number;
@@ -482,6 +494,7 @@ export interface CommunityOverviewResponse {
   members: CommunityMember[];
   adminActions: AdminActionLogItem[];
   myTickets: SupportTicketItem[];
+  supportMessages: SupportMessageItem[];
 }
 
 export interface AdminTicketItem extends SupportTicketItem {

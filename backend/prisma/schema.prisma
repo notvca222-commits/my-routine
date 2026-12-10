@@ -83,6 +83,7 @@ model User {
   supportTickets    SupportTicket[]    @relation("UserTickets")
   repliedTickets    SupportTicket[]    @relation("AdminRepliedTickets")
   adminActions      AdminActionLog[]   @relation("AdminActorLogs")
+  supportMessages   SupportMessage[]
 
   @@index([isActive, lastSeenAt])
 }
@@ -256,4 +257,17 @@ model AdminActionLog {
   admin User? @relation("AdminActorLogs", fields: [adminId], references: [id], onDelete: SetNull)
 
   @@index([createdAt])
+}
+
+model SupportMessage {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  message   String   @default("")
+  imageUrl  String?  // Tiny compressed slip or encouragement image (data URL <= 80KB)
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([userId])
 }

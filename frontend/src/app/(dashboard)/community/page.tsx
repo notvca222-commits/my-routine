@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   Ban,
@@ -8,6 +8,7 @@ import {
   Clock,
   Download,
   Heart,
+  ImagePlus,
   MessageSquare,
   MessageSquareWarning,
   QrCode,
@@ -16,13 +17,16 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   Users,
   UserX,
+  X,
 } from 'lucide-react';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
+import { compressSupportImageFile } from '@/lib/imageUtils';
 import { CommunityOverviewResponse, TicketStatus } from '@/lib/types';
 
 type CommunityTab = 'report' | 'logs' | 'members' | 'support';
@@ -82,6 +86,15 @@ export default function CommunityPage() {
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  // Support / Encouragement + Optional Tiny Slip/Photo state
+  const supportFileRef = useRef<HTMLInputElement | null>(null);
+  const [supportComment, setSupportComment] = useState('');
+  const [supportImage, setSupportImage] = useState<string | null>(null);
+  const [supportImageKb, setSupportImageKb] = useState<number | null>(null);
+  const [compressingImg, setCompressingImg] = useState(false);
+  const [sendingSupport, setSendingSupport] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+
   const loadOverview = useCallback(
     async (silent = false) => {
       if (!silent) setLoading(true);
@@ -130,6 +143,75 @@ export default function CommunityPage() {
       });
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSelectSupportImage = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setCompressingImg(true);
+    try {
+      const { dataUrl, sizeKb } = await compressSupportImageFile(file);
+      setSupportImage(dataUrl);
+      setSupportImageKb(sizeKb);
+      showToast({
+        message: `แนบรูปเรียบร้อย (ย่อขนาดเหลือเพียง ${sizeKb} KB ประหยัดพื้นที่เซิร์ฟเวอร์)`,
+        type: 'success',
+      });
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'ไม่สามารถอ่านไฟล์รูปภาพได้',
+        type: 'error',
+      });
+    } finally {
+      setCompressingImg(false);
+      if (supportFileRef.current) supportFileRef.current.value = '';
+    }
+  };
+
+  const handleSubmitSupport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supportComment.trim() && !supportImage) {
+      showToast({
+        message: 'กรุณาพิมพ์ข้อความให้กำลังใจ หรือแนบรูปภาพอย่างน้อย 1 อย่างครับ',
+        type: 'info',
+      });
+      return;
+    }
+    setSendingSupport(true);
+    try {
+      const res = await apiFetch<{ message: string }>('/api/community/support', {
+        method: 'POST',
+        body: JSON.stringify({
+          message: supportComment.trim(),
+          imageUrl: supportImage,
+        }),
+      });
+      showToast({ message: res.message, type: 'success' });
+      setSupportComment('');
+      setSupportImage(null);
+      setSupportImageKb(null);
+      await loadOverview(true);
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ส่งข้อความให้กำลังใจไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setSendingSupport(false);
+    }
+  };
+
+  const handleDeleteSupportMessage = async (id: string) => {
+    try {
+      await apiFetch(`/api/community/support/${id}`, { method: 'DELETE' });
+      showToast({ message: 'ลบข้อความเรียบร้อยแล้ว', type: 'info' });
+      await loadOverview(true);
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ลบข้อความไม่สำเร็จ',
+        type: 'error',
+      });
     }
   };
 
@@ -577,52 +659,256 @@ export default function CommunityPage() {
         </section>
       )}
 
-      {/* TAB 4: Clean Minimal Support & Student Tuition QR Page */}
+      {/* TAB 4: Clean Minimal Support & Student Tuition QR Page + Optional Slip/Photo & Encouragement */}
       {activeTab === 'support' && (
-        <section className="surface-card mx-auto flex max-w-xl flex-col items-center px-6 py-10 text-center animate-fade-up sm:px-10 sm:py-14">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/12 px-3.5 py-1 text-xs font-bold text-rose-600 dark:text-rose-300">
-            <Heart className="h-3.5 w-3.5 fill-current" />
-            <span>สนับสนุนผู้พัฒนา My Routine</span>
-          </div>
+        <div className="mx-auto max-w-xl space-y-5 animate-fade-up">
+          {/* Top Clean Minimal QR Card */}
+          <section className="surface-card flex flex-col items-center px-6 py-9 text-center sm:px-10 sm:py-11">
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-rose-500/12 px-3.5 py-1 text-xs font-bold text-rose-600 dark:text-rose-300">
+              <Heart className="h-3.5 w-3.5 fill-current" />
+              <span>สนับสนุนผู้พัฒนา My Routine</span>
+            </div>
 
-          <h2 className="mt-4 text-lg font-extrabold leading-snug text-slate-900 dark:text-white sm:text-xl">
-            สนับสนุนค่าเล่าเรียนให้กับนักศึกษาที่เขียนโปรเจกต์นี้
-          </h2>
+            <h2 className="mt-4 text-lg font-extrabold leading-snug text-slate-900 dark:text-white sm:text-xl">
+              สนับสนุนค่าเล่าเรียนให้กับนักศึกษาที่เขียนโปรเจกต์นี้
+            </h2>
 
-          <p className="mt-2.5 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-            เว็บเราไม่ได้สร้างรายได้ แต่สามารถสนับสนุนเราเพื่อให้พัฒนาตัวเว็บไซต์ให้ดีขึ้นและเป็นแอปพลิเคชันในอนาคตต่อไป
-          </p>
+            <p className="mt-2.5 max-w-md text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              เว็บเราไม่ได้สร้างรายได้ แต่สามารถสนับสนุนเราเพื่อให้พัฒนาตัวเว็บไซต์ให้ดีขึ้นและเป็นแอปพลิเคชันในอนาคตต่อไป
+            </p>
 
-          {/* Clean QR Code Card Frame */}
-          <div className="mt-7 w-full max-w-[280px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lg dark:border-slate-700 sm:max-w-[300px]">
-            {!qrImageMissing ? (
-              <img
-                src="/images/support-qr.jpg"
-                alt="QR Code พร้อมเพย์สำหรับสนับสนุนค่าเล่าเรียนผู้พัฒนา My Routine"
-                onError={() => setQrImageMissing(true)}
-                className="h-auto w-full rounded-2xl object-contain"
+            {/* Clean QR Code Card Frame */}
+            <div className="mt-6 w-full max-w-[270px] overflow-hidden rounded-3xl border border-slate-200/90 bg-white p-2 shadow-lg dark:border-slate-700 sm:max-w-[290px]">
+              {!qrImageMissing ? (
+                <img
+                  src="/images/support-qr.jpg"
+                  alt="QR Code พร้อมเพย์สำหรับสนับสนุนค่าเล่าเรียนผู้พัฒนา My Routine"
+                  onError={() => setQrImageMissing(true)}
+                  className="h-auto w-full rounded-2xl object-contain"
+                />
+              ) : (
+                <div className="flex aspect-square w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 text-slate-500">
+                  <QrCode className="h-16 w-16 text-slate-400" strokeWidth={1.5} />
+                  <p className="mt-3 text-xs font-bold text-slate-700">QR Code สำหรับสนับสนุน</p>
+                </div>
+              )}
+            </div>
+
+            <a
+              href="/images/support-qr.jpg"
+              download="MyRoutine-Support-QR.jpg"
+              className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <Download className="h-4 w-4" />
+              <span>บันทึกรูป QR Code</span>
+            </a>
+
+            {/* Divider + Optional Slip/Encouragement Photo & Comment Box Directly Under QR */}
+            <form
+              onSubmit={handleSubmitSupport}
+              className="mt-7 w-full space-y-3.5 border-t border-slate-200/80 pt-6 text-left dark:border-slate-800"
+            >
+              <div>
+                <h3 className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
+                  <Heart className="h-4 w-4 text-rose-500" />
+                  <span>คอมเมนต์ให้กำลังใจ / แนบรูปภาพ (ไม่บังคับ)</span>
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  จะแนบสลิป รูปน่ารักๆ ให้กำลังใจ หรือพิมพ์แค่ข้อความอย่างเดียวก็ได้ครับ (ระบบบีบอัดรูปเป็นกรอบสี่เหลี่ยมเล็กประหยัดพื้นที่อัตโนมัติ)
+                </p>
+              </div>
+
+              <textarea
+                rows={3}
+                maxLength={400}
+                value={supportComment}
+                onChange={(e) => setSupportComment(e.target.value)}
+                placeholder="เขียนคอมเมนต์ให้กำลังใจผู้พัฒนา หรือฟีดแบ็กอยากให้เพิ่มฟีเจอร์อะไร..."
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 p-3 text-sm text-slate-900 outline-none transition focus:border-rose-400 focus:bg-white dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
               />
+
+              <input
+                ref={supportFileRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={handleSelectSupportImage}
+                className="hidden"
+              />
+
+              {/* Compact Small-Square Image Upload Slot (Minimal Storage!) */}
+              <div className="flex items-center gap-3">
+                {supportImage ? (
+                  <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl border-2 border-rose-400/50 bg-slate-100 shadow-sm dark:bg-slate-900">
+                    <img
+                      src={supportImage}
+                      alt="ตัวอย่างรูปที่แนบ"
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSupportImage(null);
+                        setSupportImageKb(null);
+                      }}
+                      title="ลบรูปที่แนบ"
+                      aria-label="ลบรูปที่แนบ"
+                      className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-slate-950/75 text-white transition hover:bg-rose-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={compressingImg}
+                    onClick={() => supportFileRef.current?.click()}
+                    className="flex h-20 w-20 shrink-0 flex-col items-center justify-center gap-1 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 text-slate-500 transition hover:border-rose-400 hover:bg-rose-500/5 hover:text-rose-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-slate-400"
+                  >
+                    <ImagePlus className="h-5 w-5" />
+                    <span className="text-[10px] font-bold">
+                      {compressingImg ? 'กำลังย่อ...' : 'แนบรูป'}
+                    </span>
+                  </button>
+                )}
+
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={compressingImg}
+                      onClick={() => supportFileRef.current?.click()}
+                      className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 transition hover:border-rose-400 hover:text-rose-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <ImagePlus className="h-3.5 w-3.5" />
+                      <span>{supportImage ? 'เปลี่ยนรูป' : 'เลือกรูปสลิป / รูปให้กำลังใจ'}</span>
+                    </button>
+                    {supportImageKb !== null && (
+                      <span className="rounded-lg bg-emerald-500/12 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                        {supportImageKb} KB
+                      </span>
+                    )}
+                  </div>
+                  <p className="text-[11px] leading-snug text-slate-400">
+                    ไม่บังคับแนบรูป • ย่อเป็นสี่เหลี่ยมเล็กอัตโนมัติ (~15–25 KB) ไม่เปลืองพื้นที่โฮสต์ฟรี
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={sendingSupport || compressingImg || (!supportComment.trim() && !supportImage)}
+                className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 text-sm font-bold text-white shadow-md shadow-rose-500/20 transition hover:brightness-110 disabled:opacity-50"
+              >
+                <Send className="h-4 w-4" />
+                <span>{sendingSupport ? 'กำลังส่งกำลังใจ...' : 'ส่งกำลังใจให้ผู้พัฒนา'}</span>
+              </button>
+            </form>
+          </section>
+
+          {/* Encouragement & Support Wall */}
+          <section className="surface-card p-5 sm:p-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white">
+                <MessageSquare className="h-4 w-4 text-rose-500" />
+                <span>ข้อความให้กำลังใจ ({data?.supportMessages?.length ?? 0})</span>
+              </h3>
+            </div>
+
+            {!data?.supportMessages || data.supportMessages.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 py-8 text-center text-xs text-slate-500 dark:border-slate-700 dark:text-slate-400">
+                ยังไม่มีข้อความให้กำลังใจ — มาเป็นคนแรกที่ส่งกำลังใจด้านบนได้เลยครับ!
+              </div>
             ) : (
-              <div className="flex aspect-square w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50 px-4 text-slate-500">
-                <QrCode className="h-16 w-16 text-slate-400" strokeWidth={1.5} />
-                <p className="mt-3 text-xs font-bold text-slate-700">QR Code สำหรับสนับสนุน</p>
+              <div className="space-y-3">
+                {data.supportMessages.map((sm) => (
+                  <div
+                    key={sm.id}
+                    className="flex items-start gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-950/50"
+                  >
+                    <UserAvatar src={sm.avatarUrl} name={sm.displayName} size="sm" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="text-sm font-bold text-slate-900 dark:text-white">
+                            {sm.displayName}
+                          </span>
+                          {sm.role === 'ADMIN' && (
+                            <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                              ADMIN
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-400">
+                            • {formatThaiDateTime(sm.createdAt)}
+                          </span>
+                        </div>
+
+                        {(sm.isMine || isAdmin) && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteSupportMessage(sm.id)}
+                            title="ลบข้อความ"
+                            aria-label="ลบข้อความ"
+                            className="rounded-lg p-1 text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-500"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {sm.message && (
+                        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                          {sm.message}
+                        </p>
+                      )}
+
+                      {sm.imageUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setLightboxImage(sm.imageUrl)}
+                          title="แตะเพื่อดูรูปขนาดใหญ่ขึ้น"
+                          className="mt-2.5 block h-16 w-16 overflow-hidden rounded-xl border border-slate-200/90 bg-white shadow-sm transition hover:scale-105 hover:border-rose-400 dark:border-slate-700"
+                        >
+                          <img
+                            src={sm.imageUrl}
+                            alt={`รูปแนบจาก ${sm.displayName}`}
+                            className="h-full w-full object-cover"
+                          />
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-          </div>
+          </section>
+        </div>
+      )}
 
-          <a
-            href="/images/support-qr.jpg"
-            download="MyRoutine-Support-QR.jpg"
-            className="mt-4 inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+      {/* Clean Lightbox Modal when tapping a small square attached image */}
+      {lightboxImage && (
+        <div
+          onClick={() => setLightboxImage(null)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="relative max-w-sm overflow-hidden rounded-3xl bg-white p-2 shadow-2xl dark:bg-slate-900"
           >
-            <Download className="h-4 w-4" />
-            <span>บันทึกรูป QR Code</span>
-          </a>
-
-          <p className="mt-5 text-xs font-medium text-slate-400 dark:text-slate-500">
-            ขอขอบคุณทุกการสนับสนุนและกำลังใจในการพัฒนาโปรเจกต์นี้ครับ
-          </p>
-        </section>
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              aria-label="ปิดรูปภาพ"
+              className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-slate-950/70 text-white hover:bg-rose-600"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            <img
+              src={lightboxImage}
+              alt="รูปแนบขนาดเต็ม"
+              className="max-h-[75dvh] w-full rounded-2xl object-contain"
+            />
+          </div>
+        </div>
       )}
     </div>
   );
