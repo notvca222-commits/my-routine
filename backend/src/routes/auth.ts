@@ -123,27 +123,25 @@ router.post('/register', async (req, res, next) => {
       }
     }
 
-    // Security Guard 1: Block anyone trying to impersonate/re-register an Owner/Admin email
+    // Security Guard 1: Public registration is strictly for regular USER accounts only.
+    // Admin accounts MUST be pre-provisioned ahead of time on the server via `npm run seed:owner`.
     if (isAdminEmail(normalizedEmail)) {
-      const alreadyExists = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-      if (alreadyExists) {
-        await prisma.adminActionLog
-          .create({
-            data: {
-              adminName: 'ระบบความปลอดภัย',
-              actionType: AdminActionType.SECURITY_BLOCK,
-              targetDisplayName: body.displayName,
-              summary: `บล็อกความพยายามสมัครซ้ำด้วยอีเมลเจ้าของระบบ (${normalizedEmail})`,
-              detail: `IP: ${signupIp || 'unknown'} • ชื่อที่กรอก: ${body.fullName}`,
-            },
-          })
-          .catch(() => undefined);
+      await prisma.adminActionLog
+        .create({
+          data: {
+            adminName: 'ระบบความปลอดภัย',
+            actionType: AdminActionType.SECURITY_BLOCK,
+            targetDisplayName: body.displayName,
+            summary: `บล็อกความพยายามสมัครสมาชิกผ่านหน้าเว็บด้วยอีเมลแอดมิน (${normalizedEmail})`,
+            detail: `IP: ${signupIp || 'unknown'} • ชื่อที่กรอก: ${body.fullName}`,
+          },
+        })
+        .catch(() => undefined);
 
-        throw new AppError(
-          403,
-          'อีเมลนี้ถูกสงวนสิทธิ์สำหรับเจ้าของระบบและมีการป้องกันตัวตนไว้ ไม่สามารถสมัครซ้ำได้'
-        );
-      }
+      throw new AppError(
+        403,
+        'อีเมลนี้ถูกสงวนสิทธิ์สำหรับผู้ดูแลระบบ (แอดมินต้องสร้างล่วงหน้าจากฝั่งเซิร์ฟเวอร์ ไม่สามารถสมัครผ่านหน้าเว็บได้)'
+      );
     }
 
     // Security Guard 2: Block anyone else trying to register using the Owner's reserved password hash
@@ -190,9 +188,8 @@ router.post('/register', async (req, res, next) => {
       throw new AppError(400, error?.message || 'ไม่สามารถสร้างบัญชีผู้ใช้ได้');
     }
 
-    const existingUserCount = await prisma.user.count();
-    const assignedRole =
-      isAdminEmail(normalizedEmail) || existingUserCount === 0 ? UserRole.ADMIN : UserRole.USER;
+    // Public signup always assigns USER role (Admin accounts are created exclusively on the server via seed:owner)
+    const assignedRole = UserRole.USER;
 
     const signupUserAgent = req.headers['user-agent']?.slice(0, 240) || null;
 

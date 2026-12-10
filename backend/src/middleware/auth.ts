@@ -48,7 +48,6 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
 
     let user = await prisma.user.findUnique({ where: { id: supaUser.id } });
     if (!user) {
-      const existingCount = await prisma.user.count();
       user = await prisma.user.create({
         data: {
           id: supaUser.id,
@@ -66,7 +65,7 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
             typeof supaUser.user_metadata?.registerReason === 'string'
               ? supaUser.user_metadata.registerReason
               : null,
-          role: shouldBeAdmin || existingCount === 0 ? UserRole.ADMIN : UserRole.USER,
+          role: shouldBeAdmin ? UserRole.ADMIN : UserRole.USER,
           timezone: 'Asia/Bangkok',
         },
       });

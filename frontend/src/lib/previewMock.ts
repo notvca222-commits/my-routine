@@ -919,17 +919,25 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     return res as T;
   }
 
-  // Profile
+  // Profile (Respects active Local Preview role: USER vs ADMIN)
   if (pathname === '/api/profile' && method === 'GET') {
+    const previewRole: 'ADMIN' | 'USER' =
+      typeof window !== 'undefined' &&
+      window.sessionStorage.getItem('my-routine-preview-role') === 'ADMIN'
+        ? 'ADMIN'
+        : 'USER';
+    const baseName = state.displayName.replace(/\s*\(Admin\)$/i, '').trim() || 'ศิริชัย';
+    const effectiveDisplayName = previewRole === 'ADMIN' ? `${baseName} (Admin)` : baseName;
+
     const res: ProfileResponse = {
       user: {
-        id: 'preview-admin',
-        email: 'notvca222@gmail.com',
-        displayName: state.displayName,
+        id: previewRole === 'ADMIN' ? 'preview-admin' : 'preview-member',
+        email: previewRole === 'ADMIN' ? 'notvca222@gmail.com' : 'notvca222+member@gmail.com',
+        displayName: effectiveDisplayName,
         avatarUrl: state.avatarUrl ?? null,
         fullName: 'ศิริชัย โดดลิบ',
         contactInfo: 'notvca222@gmail.com',
-        role: 'ADMIN',
+        role: previewRole,
         isActive: true,
         timezone: state.timezone,
         lineLinked: false,
@@ -1453,7 +1461,17 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     } as T;
   }
 
-  // Admin Console Mock APIs
+  // Admin Console Mock APIs (Strictly blocked for regular USER role)
+  if (pathname.startsWith('/api/admin/')) {
+    const previewRole =
+      typeof window !== 'undefined'
+        ? window.sessionStorage.getItem('my-routine-preview-role')
+        : null;
+    if (previewRole !== 'ADMIN') {
+      throw new Error('หน้านี้สงวนสิทธิ์เฉพาะผู้ดูแลระบบ (Admin) เท่านั้น');
+    }
+  }
+
   if (pathname === '/api/admin/users' && method === 'GET') {
     const users = state.adminUsers || [];
     const tickets = state.tickets || [];

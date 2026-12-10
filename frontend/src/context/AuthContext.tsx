@@ -18,16 +18,22 @@ interface AuthContextValue {
   loading: boolean;
   configured: boolean;
   isPreviewMode: boolean;
-  enterPreviewMode: () => void;
+  enterPreviewMode: (targetRole?: UserRole) => void;
   signOut: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-const PREVIEW_USER = {
+const PREVIEW_ADMIN_USER = {
   id: 'preview-admin',
   email: 'notvca222@gmail.com',
   user_metadata: { displayName: 'ศิริชัย (Admin)' },
+} as unknown as User;
+
+const PREVIEW_MEMBER_USER = {
+  id: 'preview-member',
+  email: 'notvca222+member@gmail.com',
+  user_metadata: { displayName: 'ศิริชัย' },
 } as unknown as User;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -45,8 +51,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         typeof window !== 'undefined' &&
         window.sessionStorage.getItem('my-routine-preview') === '1'
       ) {
+        const savedRole: UserRole =
+          window.sessionStorage.getItem('my-routine-preview-role') === 'ADMIN' ? 'ADMIN' : 'USER';
         setIsPreviewMode(true);
-        setRole('ADMIN');
+        setRole(savedRole);
+        setProfileDisplayName(savedRole === 'ADMIN' ? 'ศิริชัย (Admin)' : 'ศิริชัย');
       }
       setLoading(false);
       return;
@@ -110,19 +119,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const enterPreviewMode = () => {
+  const enterPreviewMode = (targetRole: UserRole = 'USER') => {
     if (configured) return;
     if (typeof window !== 'undefined') {
       window.sessionStorage.setItem('my-routine-preview', '1');
+      window.sessionStorage.setItem('my-routine-preview-role', targetRole);
     }
     setIsPreviewMode(true);
-    setRole('ADMIN');
+    setRole(targetRole);
+    setProfileDisplayName(targetRole === 'ADMIN' ? 'ศิริชัย (Admin)' : 'ศิริชัย');
   };
 
   const signOut = async () => {
     if (isPreviewMode) {
       if (typeof window !== 'undefined') {
         window.sessionStorage.removeItem('my-routine-preview');
+        window.sessionStorage.removeItem('my-routine-preview-role');
       }
       setIsPreviewMode(false);
       setRole('USER');
@@ -140,7 +152,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   return (
     <AuthContext.Provider
       value={{
-        user: isPreviewMode ? PREVIEW_USER : (session?.user ?? null),
+        user: isPreviewMode
+          ? role === 'ADMIN'
+            ? PREVIEW_ADMIN_USER
+            : PREVIEW_MEMBER_USER
+          : (session?.user ?? null),
         session,
         role,
         isAdmin: role === 'ADMIN',

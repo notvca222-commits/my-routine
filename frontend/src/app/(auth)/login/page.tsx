@@ -3,24 +3,37 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, KeyRound, Lock, Mail, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  KeyRound,
+  Lock,
+  Mail,
+  ShieldAlert,
+  ShieldCheck,
+  Sparkles,
+  User as UserIcon,
+} from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
+import { ProfileResponse } from '@/lib/types';
+
+type LoginPortal = 'member' | 'admin';
 
 export default function LoginPage() {
   const router = useRouter();
-  const { user, loading, configured, enterPreviewMode } = useAuth();
+  const { user, loading, configured, isAdmin, enterPreviewMode } = useAuth();
   const { showToast } = useToast();
 
+  const [portal, setPortal] = useState<LoginPortal>('member');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
-  // Owner 2-Step Verification state
+  // Owner / Admin 2-Step Verification state
   const [awaitingOwnerVerify, setAwaitingOwnerVerify] = useState(false);
   const [verifyCode, setVerifyCode] = useState('');
   const [otpSent, setOtpSent] = useState(false);
@@ -29,6 +42,9 @@ export default function LoginPage() {
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
+      if (params.get('mode') === 'admin') {
+        setPortal('admin');
+      }
       if (params.get('disabled') === '1') {
         setErrorMsg(params.get('msg') || 'บัญชีของคุณถูกปิดการใช้งานโดยผู้ดูแลระบบ');
       }
@@ -36,17 +52,50 @@ export default function LoginPage() {
   }, []);
 
   useEffect(() => {
-    if (!loading && user && !awaitingOwnerVerify) {
-      router.replace('/today');
+    if (!loading && user && !awaitingOwnerVerify && !submitting) {
+      router.replace(portal === 'admin' && isAdmin ? '/admin' : '/today');
     }
-  }, [loading, user, awaitingOwnerVerify, router]);
+  }, [loading, user, awaitingOwnerVerify, submitting, portal, isAdmin, router]);
+
+  const verifyPortalRoleAndRedirect = async (targetPortal: LoginPortal) => {
+    try {
+      const profile = await apiFetch<ProfileResponse>('/api/profile');
+      if (targetPortal === 'admin' && profile.user.role !== 'ADMIN') {
+        const supabase = getSupabaseClient();
+        await supabase.auth.signOut().catch(() => undefined);
+        setErrorMsg(
+          'บัญชีนี้เป็นผู้ใช้ทั่วไป ไม่ใช่ผู้ดูแลระบบ กรุณาสลับไปเข้าสู่ระบบในแท็บ "ผู้ใช้ทั่วไป"'
+        );
+        return false;
+      }
+
+      showToast({
+        message:
+          targetPortal === 'admin'
+            ? 'เข้าสู่ระบบผู้ดูแลระบบ (Admin) สำเร็จ!'
+            : 'เข้าสู่ระบบสำเร็จ ยินดีต้อนรับกลับ!',
+        type: 'success',
+      });
+      router.replace(targetPortal === 'admin' ? '/admin' : '/today');
+      return true;
+    } catch (err) {
+      const supabase = getSupabaseClient();
+      await supabase.auth.signOut().catch(() => undefined);
+      setErrorMsg(
+        err instanceof ApiError ? err.message : 'ไม่สามารถตรวจสอบสิทธิ์บัญชีได้ กรุณาลองใหม่'
+      );
+      return false;
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
 
     if (!isSupabaseConfigured()) {
-      setErrorMsg('ยังไม่ได้ตั้งค่า NEXT_PUBLIC_SUPABASE_URL และ ANON_KEY ในไฟล์ .env.local');
+      setErrorMsg(
+        'ยังไม่ได้เชื่อมต่อ Supabase ในเครื่อง — กดปุ่มโหมดทดลองด้านล่างเพื่อสลับดูหน้าผู้ใช้ทั่วไปและแอดมินได้เลย'
+      );
       return;
     }
 
@@ -55,14 +104,21 @@ export default function LoginPage() {
       const normalizedEmail = email.trim().toLowerCase();
 
       // Check before sign-in if this is a protected Owner/Admin email requiring 2-step verification
-      const ownerCheck = await apiFetch<{ requireVerifyCode: boolean }>(
+      const ownerCheck = await apiFetch<{ requireVerifyCode: boolean; isOwnerEmail?: boolean }>(
         '/api/auth/check-owner-verify',
         {
           method: 'POST',
           requireAuth: false,
           body: JSON.stringify({ email: normalizedEmail }),
         }
-      ).catch(() => ({ requireVerifyCode: false }));
+      ).catch(() => ({ requireVerifyCode: false, isOwnerEmail: false }));
+
+      if (portal === 'admin' && ownerCheck.isOwnerEmail === false) {
+        setErrorMsg(
+          'อีเมลนี้ไม่ได้อยู่ในรายชื่อผู้ดูแลระบบที่สร้างไว้บนเซิร์ฟเวอร์ (หากเป็นสมาชิกทั่วไป กรุณาเข้าผ่านแท็บ "ผู้ใช้ทั่วไป")'
+        );
+        return;
+      }
 
       if (ownerCheck.requireVerifyCode) {
         setAwaitingOwnerVerify(true);
@@ -93,8 +149,7 @@ export default function LoginPage() {
         return;
       }
 
-      showToast({ message: 'เข้าสู่ระบบสำเร็จ ยินดีต้อนรับกลับ!', type: 'success' });
-      router.replace('/today');
+      await verifyPortalRoleAndRedirect(portal);
     } catch {
       setAwaitingOwnerVerify(false);
       setErrorMsg('ไม่สามารถเชื่อมต่อระบบยืนยันตัวตนได้');
@@ -151,8 +206,7 @@ export default function LoginPage() {
       }
 
       setAwaitingOwnerVerify(false);
-      showToast({ message: 'ยืนยันตัวตนเจ้าของระบบสำเร็จ!', type: 'success' });
-      router.replace('/today');
+      await verifyPortalRoleAndRedirect(portal);
     } catch (err) {
       if (err instanceof ApiError) {
         setErrorMsg(err.message);
@@ -173,14 +227,20 @@ export default function LoginPage() {
     setErrorMsg('');
   };
 
+  const isAdminPortal = portal === 'admin';
+
   return (
     <div className="relative flex min-h-screen items-center justify-center px-4 py-10">
       <div className="pointer-events-none fixed inset-0 -z-10">
-        <div className="absolute left-1/2 top-10 h-80 w-80 -translate-x-1/2 rounded-full bg-indigo-600/20 blur-3xl" />
+        <div
+          className={`absolute left-1/2 top-10 h-80 w-80 -translate-x-1/2 rounded-full blur-3xl transition-colors duration-300 ${
+            isAdminPortal ? 'bg-rose-600/20' : 'bg-indigo-600/20'
+          }`}
+        />
       </div>
 
-      <div className="surface-card w-full max-w-md p-7 sm:p-8">
-        <div className="mb-7 flex flex-col items-center text-center">
+      <div className="surface-card w-full max-w-md p-6 sm:p-8">
+        <div className="mb-5 flex flex-col items-center text-center">
           <BrandLogo className="mb-3 h-16 w-16 shadow-sm" />
           <h1 className="text-2xl font-extrabold tracking-tight text-[#1c2d4a] dark:text-white">
             My Routine
@@ -188,9 +248,60 @@ export default function LoginPage() {
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {awaitingOwnerVerify
               ? 'ยืนยันตัวตน 2 ชั้นสำหรับบัญชีเจ้าของระบบ'
-              : 'เข้าสู่ระบบเพื่อจัดการตารางเรียนและแจ้งเตือนส่วนตัว'}
+              : isAdminPortal
+                ? 'เข้าสู่ระบบผู้ดูแลระบบ (Admin) — จัดการผู้ใช้และคำร้องเรียน'
+                : 'เข้าสู่ระบบผู้ใช้ทั่วไป เพื่อจัดการตารางและรายรับรายจ่าย'}
           </p>
         </div>
+
+        {/* Clear 2-Portal Switcher: ผู้ใช้ทั่วไป vs ผู้ดูแลระบบ (Admin) */}
+        {!awaitingOwnerVerify && (
+          <div className="mb-5 grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/90 p-1.5 dark:border-slate-800 dark:bg-slate-950/80">
+            <button
+              type="button"
+              onClick={() => {
+                setPortal('member');
+                setErrorMsg('');
+              }}
+              className={`flex h-11 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition-all sm:text-sm ${
+                !isAdminPortal
+                  ? 'bg-indigo-600 text-white shadow-glow'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
+              }`}
+            >
+              <UserIcon className="h-4 w-4 shrink-0" />
+              <span>ผู้ใช้ทั่วไป</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPortal('admin');
+                setErrorMsg('');
+              }}
+              className={`flex h-11 items-center justify-center gap-1.5 rounded-xl text-xs font-extrabold transition-all sm:text-sm ${
+                isAdminPortal
+                  ? 'bg-rose-600 text-white shadow-md shadow-rose-600/25'
+                  : 'text-slate-600 hover:text-rose-600 dark:text-slate-400 dark:hover:text-rose-300'
+              }`}
+            >
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              <span>ผู้ดูแลระบบ (Admin)</span>
+            </button>
+          </div>
+        )}
+
+        {isAdminPortal && !awaitingOwnerVerify && (
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-700 dark:text-rose-200">
+            <p className="flex items-center gap-1.5 font-bold">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>เฉพาะรหัสแอดมินที่สร้างไว้ก่อนเปิดเซิร์ฟเวอร์เท่านั้น</span>
+            </p>
+            <p className="mt-0.5 opacity-90">
+              ไม่มีการสมัครแอดมินผ่านหน้าเว็บ — เข้าได้เฉพาะบัญชีที่เจ้าของระบบกำหนดล่วงหน้าและผ่านการยืนยันตัวตน 2 ชั้น
+            </p>
+          </div>
+        )}
 
         {errorMsg && (
           <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-600 dark:text-rose-300">
@@ -260,7 +371,7 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">
-                อีเมล
+                {isAdminPortal ? 'อีเมลผู้ดูแลระบบ (Admin)' : 'อีเมลผู้ใช้'}
               </label>
               <div className="relative">
                 <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
@@ -269,7 +380,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder={isAdminPortal ? 'admin@example.com' : 'you@example.com'}
                   className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 pl-11 pr-4 text-base text-slate-900 outline-none transition focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
                 />
               </div>
@@ -296,13 +407,17 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 text-base font-semibold text-white shadow-glow transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60"
+              className={`flex h-12 w-full items-center justify-center gap-2 rounded-xl text-base font-semibold text-white transition hover:brightness-110 active:scale-[0.99] disabled:opacity-60 ${
+                isAdminPortal
+                  ? 'bg-gradient-to-r from-rose-600 to-orange-600 shadow-lg shadow-rose-600/25'
+                  : 'bg-gradient-to-r from-indigo-600 to-violet-600 shadow-glow'
+              }`}
             >
               {submitting ? (
                 <span>กำลังเข้าสู่ระบบ...</span>
               ) : (
                 <>
-                  <span>เข้าสู่ระบบ</span>
+                  <span>{isAdminPortal ? 'เข้าสู่ระบบแอดมิน' : 'เข้าสู่ระบบ'}</span>
                   <ArrowRight className="h-5 w-5" />
                 </>
               )}
@@ -310,35 +425,78 @@ export default function LoginPage() {
           </form>
         )}
 
+        {/* Local Preview Mode (Shown ONLY before Supabase is connected — lets you test BOTH Member & Admin!) */}
         {!configured && !awaitingOwnerVerify && (
           <div className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-center">
             <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              ยังไม่ได้เชื่อมต่อ Supabase ในเครื่อง — ลองกดเข้าดู UI ทั้งหมดก่อนได้!
+              โหมดทดลองดูในเครื่อง (ยังไม่ได้เชื่อม Supabase) — เลือกทดลองได้ทั้ง 2 บทบาท:
             </p>
-            <button
-              type="button"
-              onClick={() => {
-                enterPreviewMode();
-                showToast({ message: 'เข้าสู่โหมดทดลองดู UI ทั้งหมดแล้ว', type: 'info' });
-                router.replace('/today');
-              }}
-              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 text-sm font-bold text-slate-950 transition hover:bg-amber-400"
-            >
-              <Sparkles className="h-4 w-4" />
-              <span>เข้าดูหน้าเว็บแบบทดลอง (Preview UI)</span>
-            </button>
+            <div className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setPortal('member');
+                  enterPreviewMode('USER');
+                  showToast({
+                    message: 'เข้าสู่โหมดทดลองในฐานะ "ผู้ใช้ทั่วไป" (ไม่มีเมนูแอดมิน)',
+                    type: 'info',
+                  });
+                  router.replace('/today');
+                }}
+                className="flex h-11 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-bold text-slate-950 transition hover:bg-amber-400"
+              >
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span>ทดลองหน้าผู้ใช้ทั่วไป</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setPortal('admin');
+                  enterPreviewMode('ADMIN');
+                  showToast({
+                    message: 'เข้าสู่โหมดทดลองในฐานะ "ผู้ดูแลระบบ (Admin)" แล้ว',
+                    type: 'info',
+                  });
+                  router.replace('/admin');
+                }}
+                className="flex h-11 items-center justify-center gap-1.5 rounded-xl border border-rose-500/40 bg-rose-600 px-3 text-xs font-bold text-white transition hover:bg-rose-500"
+              >
+                <ShieldAlert className="h-4 w-4 shrink-0" />
+                <span>ทดลองหน้าแอดมิน</span>
+              </button>
+            </div>
           </div>
         )}
 
-        <div className="mt-6 border-t border-slate-200/80 pt-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
-          ยังไม่มีบัญชีใช่ไหม?{' '}
-          <Link
-            href="/register"
-            className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
-          >
-            สมัครสมาชิกใหม่
-          </Link>
-        </div>
+        {/* Register link ONLY shown for Regular Users — NEVER for Admin */}
+        {!awaitingOwnerVerify && !isAdminPortal && (
+          <div className="mt-6 border-t border-slate-200/80 pt-5 text-center text-sm text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            ยังไม่มีบัญชีผู้ใช้ทั่วไปใช่ไหม?{' '}
+            <Link
+              href="/register"
+              className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              สมัครสมาชิกใหม่
+            </Link>
+          </div>
+        )}
+
+        {!awaitingOwnerVerify && isAdminPortal && (
+          <div className="mt-6 border-t border-slate-200/80 pt-4 text-center text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+            หากเป็นสมาชิกทั่วไป{' '}
+            <button
+              type="button"
+              onClick={() => {
+                setPortal('member');
+                setErrorMsg('');
+              }}
+              className="font-semibold text-indigo-600 hover:underline dark:text-indigo-400"
+            >
+              สลับกลับไปหน้าผู้ใช้ทั่วไป
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

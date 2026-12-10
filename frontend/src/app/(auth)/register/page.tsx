@@ -132,11 +132,14 @@ function RegisterFormContent() {
       <div className="surface-card w-full max-w-lg p-6 sm:p-8">
         <div className="mb-6 flex flex-col items-center text-center">
           <BrandLogo className="mb-3 h-16 w-16 shadow-sm" />
+          <span className="mb-1.5 rounded-full bg-indigo-500/12 px-3 py-0.5 text-[11px] font-bold text-indigo-600 dark:text-indigo-300">
+            สมัครสมาชิกผู้ใช้ทั่วไปเท่านั้น
+          </span>
           <h1 className="text-2xl font-extrabold tracking-tight text-[#1c2d4a] dark:text-white">
             สมัครใช้งาน My Routine
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            กรอกข้อมูลพื้นฐานแล้วเข้าใช้งานได้ทันที (รองรับมือถือ, iPad และคอมพิวเตอร์)
+            กรอกข้อมูลพื้นฐานแล้วเข้าใช้งานได้ทันที (บัญชีแอดมินสร้างล่วงหน้าจากฝั่งเซิร์ฟเวอร์เท่านั้น)
           </p>
         </div>
 
