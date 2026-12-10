@@ -256,7 +256,13 @@ router.get('/overview', async (req, res, next) => {
           timezone,
           logDate: { gte: yearStart, lte: yearEnd },
         },
-        select: { logDate: true, activity: true, isDone: true },
+        select: {
+          logDate: true,
+          activity: true,
+          isDone: true,
+          incomeAmount: true,
+          expenseAmount: true,
+        },
       }),
       prisma.hourlySlot.findFirst({
         where: { userId: user.id, timezone },
@@ -300,19 +306,20 @@ router.get('/overview', async (req, res, next) => {
     const dayMap = new Map<string, { filledHours: number; doneHours: number }>();
 
     for (const row of yearSlots) {
-      const hasActivity = row.activity.trim().length > 0;
-      if (!hasActivity && !row.isDone) continue;
+      const hasContent =
+        row.activity.trim().length > 0 || row.incomeAmount > 0 || row.expenseAmount > 0;
+      if (!hasContent && !row.isDone) continue;
 
       const m = Number(row.logDate.slice(5, 7));
       const mEntry = monthMap.get(m);
       if (mEntry) {
-        if (hasActivity) mEntry.filledHours += 1;
+        if (hasContent) mEntry.filledHours += 1;
         if (row.isDone) mEntry.doneHours += 1;
         mEntry.daySet.add(row.logDate);
       }
 
       const dEntry = dayMap.get(row.logDate) ?? { filledHours: 0, doneHours: 0 };
-      if (hasActivity) dEntry.filledHours += 1;
+      if (hasContent) dEntry.filledHours += 1;
       if (row.isDone) dEntry.doneHours += 1;
       dayMap.set(row.logDate, dEntry);
     }

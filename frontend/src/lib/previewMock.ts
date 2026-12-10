@@ -1,9 +1,7 @@
 import {
   AdminActionLogItem,
   AdminTicketItem,
-  AdminTicketsResponse,
   AdminUserRecord,
-  AdminUsersResponse,
   CommunityOverviewResponse,
   Finance2YearsResponse,
   Finance7DaysResponse,
@@ -704,6 +702,18 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     return { routine: newRoutine, overlaps: [] } as T;
   }
 
+  if (pathname === '/api/routines/presets' && method === 'POST') {
+    const init = buildInitialState().routines;
+    const existingTitles = new Set(state.routines.map((r) => r.title));
+    const added = init.filter((r) => !existingTitles.has(r.title));
+    state.routines.push(...added);
+    saveState(state);
+    return {
+      message: added.length > 0 ? `เพิ่มกิจกรรมแนะนำ ${added.length} รายการเรียบร้อย` : 'มีกิจกรรมแนะนำครบแล้ว',
+      routines: added.length > 0 ? added : state.routines,
+    } as T;
+  }
+
   if (pathname.startsWith('/api/routines/') && pathname.endsWith('/today-override') && method === 'PUT') {
     const routineId = pathname.split('/')[3];
     const tz = body.timezone || state.timezone || 'Asia/Bangkok';
@@ -810,6 +820,16 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       saveState(state);
       return { status, logDate, routineId, log: created } as T;
     }
+  }
+
+  if (pathname.startsWith('/api/logs/') && pathname.endsWith('/note') && method === 'PATCH') {
+    const id = pathname.split('/')[3];
+    const target = state.logs.find((l) => l.id === id);
+    if (target) {
+      target.note = body.note ? String(body.note).trim() : null;
+      saveState(state);
+    }
+    return { log: target } as T;
   }
 
   // History Overview
@@ -1020,12 +1040,26 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     return { message: 'ปิดรับการแจ้งเตือนบนอุปกรณ์นี้แล้ว' } as T;
   }
 
+  if (pathname === '/api/push/vapid-public-key' && method === 'GET') {
+    return { publicKey: null, configured: false } as T;
+  }
+
   if (pathname === '/api/push/test' && method === 'POST') {
     return { message: 'ส่งการแจ้งเตือนทดสอบไปยังเครื่องนี้เรียบร้อยแล้ว!' } as T;
   }
 
   if (pathname === '/api/profile/line-link-code' && method === 'POST') {
     return { code: 'MR-DEMO88', expiresAt: new Date(Date.now() + 900000).toISOString() } as T;
+  }
+
+  if (pathname === '/api/profile/line-link' && method === 'DELETE') {
+    state.lineNotifyEnabled = false;
+    saveState(state);
+    return { message: 'ยกเลิกการเชื่อมต่อ LINE แล้ว' } as T;
+  }
+
+  if (pathname === '/api/line/test' && method === 'POST') {
+    return { message: 'ในโหมดทดลองยังไม่เชื่อม LINE จริง — เชื่อม LINE OA หลังขึ้นเซิร์ฟเวอร์จริงได้เลย' } as T;
   }
 
   // Hourly 24h Day Slots (Locked to Timezone)
@@ -1355,10 +1389,12 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     const monthsSummary = Array.from({ length: 12 }, (_, idx) => {
       const m = idx + 1;
       const prefix = `${year}-${String(m).padStart(2, '0')}`;
-      const rows = list.filter((s) => s.logDate.startsWith(prefix) && (s.activity.trim() || s.isDone));
+      const rows = list.filter(
+        (s) => s.logDate.startsWith(prefix) && (s.activity.trim() || s.isDone || s.incomeAmount > 0 || s.expenseAmount > 0)
+      );
       return {
         month: m,
-        filledHours: rows.filter((s) => s.activity.trim()).length,
+        filledHours: rows.filter((s) => s.activity.trim() || s.incomeAmount > 0 || s.expenseAmount > 0).length,
         doneHours: rows.filter((s) => s.isDone).length,
         activeDays: new Set(rows.map((s) => s.logDate)).size,
       };
@@ -1373,7 +1409,7 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         date: dateStr,
         day,
         dayOfWeek: dow,
-        filledHours: rows.filter((s) => s.activity.trim()).length,
+        filledHours: rows.filter((s) => s.activity.trim() || s.incomeAmount > 0 || s.expenseAmount > 0).length,
         doneHours: rows.filter((s) => s.isDone).length,
         isToday: dateStr === localNow.dateStr,
         isFuture: dateStr > localNow.dateStr,
@@ -1397,7 +1433,7 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         activeDaysInMonth: daysSummary.filter((d) => d.filledHours > 0 || d.doneHours > 0).length,
         totalHoursInMonth: daysSummary.reduce((a, b) => a + b.filledHours, 0),
         totalDoneInMonth: daysSummary.reduce((a, b) => a + b.doneHours, 0),
-        totalHoursAllTime: list.filter((s) => s.activity.trim()).length,
+        totalHoursAllTime: list.filter((s) => s.activity.trim() || s.incomeAmount > 0 || s.expenseAmount > 0).length,
       },
     };
     return res as T;
@@ -1513,104 +1549,6 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
   // Admin Console Mock APIs are PERMANENTLY blocked in User Demo Mode
   if (pathname.startsWith('/api/admin/')) {
     throw new Error('โหมดทดลองใช้งานรองรับเฉพาะฝั่งผู้ใช้ทั่วไปเท่านั้น (ไม่มีสิทธิ์ผู้ดูแลระบบ)');
-  }
-
-  if (pathname === '/api/admin/users' && method === 'GET') {
-    const users = state.adminUsers || [];
-    const tickets = state.tickets || [];
-    const sevenDaysAgo = Date.now() - 7 * 86400000;
-    const res: AdminUsersResponse = {
-      stats: {
-        total: users.length,
-        active: users.filter((u) => u.isActive).length,
-        online: users.filter((u) => u.isActive && u.isOnline).length,
-        disabled: users.filter((u) => !u.isActive).length,
-        recent7d: users.filter((u) => new Date(u.createdAt).getTime() >= sevenDaysAgo).length,
-        openTickets: tickets.filter((t) => t.status !== 'RESOLVED').length,
-      },
-      users,
-    };
-    return res as T;
-  }
-
-  if (pathname.startsWith('/api/admin/users/') && pathname.endsWith('/status') && method === 'PATCH') {
-    const id = pathname.split('/')[4];
-    const users = state.adminUsers || [];
-    const target = users.find((u) => u.id === id);
-    if (target) {
-      target.isActive = Boolean(body.isActive);
-      if (!target.isActive) target.isOnline = false;
-      target.disabledAt = target.isActive ? null : new Date().toISOString();
-      target.disabledReason = target.isActive
-        ? null
-        : body.reason || 'ปิดบัญชีโดยผู้ดูแลระบบ (ไม่ได้รับอนุญาต)';
-      if (!state.adminActions) state.adminActions = [];
-      state.adminActions.unshift({
-        id: `act-${Date.now()}`,
-        adminName: state.displayName,
-        actionType: target.isActive ? 'UNBAN_USER' : 'BAN_USER',
-        targetDisplayName: target.displayName,
-        summary: target.isActive
-          ? `ปลดแบนและเปิดใช้งานบัญชี "${target.displayName}" อีกครั้ง`
-          : `ระงับบัญชีผู้ใช้ "${target.displayName}"`,
-        detail: target.disabledReason,
-        createdAt: new Date().toISOString(),
-      });
-      saveState(state);
-      return {
-        message: target.isActive
-          ? `เปิดใช้งานบัญชี "${target.displayName}" อีกครั้งแล้ว`
-          : `ปิดบัญชีผู้ใช้ "${target.displayName}" เรียบร้อยแล้ว`,
-        user: target,
-      } as T;
-    }
-  }
-
-  if (pathname === '/api/admin/tickets' && method === 'GET') {
-    const tickets = state.tickets || [];
-    const res: AdminTicketsResponse = {
-      stats: {
-        total: tickets.length,
-        open: tickets.filter((t) => t.status === 'OPEN').length,
-        inProgress: tickets.filter((t) => t.status === 'IN_PROGRESS').length,
-        resolved: tickets.filter((t) => t.status === 'RESOLVED').length,
-      },
-      tickets,
-    };
-    return res as T;
-  }
-
-  if (pathname.startsWith('/api/admin/tickets/') && pathname.endsWith('/reply') && method === 'PATCH') {
-    const id = pathname.split('/')[4];
-    const tickets = state.tickets || [];
-    const target = tickets.find((t) => t.id === id);
-    if (target) {
-      target.adminReply = body.adminReply;
-      target.status = body.status === 'IN_PROGRESS' ? 'IN_PROGRESS' : 'RESOLVED';
-      target.repliedByName = state.displayName;
-      target.repliedAt = new Date().toISOString();
-      if (!state.adminActions) state.adminActions = [];
-      state.adminActions.unshift({
-        id: `act-${Date.now()}`,
-        adminName: state.displayName,
-        actionType: target.status === 'RESOLVED' ? 'RESOLVE_TICKET' : 'REPLY_TICKET',
-        targetDisplayName: target.sender.displayName,
-        summary:
-          target.status === 'RESOLVED'
-            ? `แก้ไขปัญหา "${target.subject}" ของ ${target.sender.displayName} เรียบร้อยแล้ว`
-            : `ตอบกลับคำร้อง "${target.subject}" ของ ${target.sender.displayName} (กำลังดำเนินการ)`,
-        detail: body.adminReply,
-        createdAt: new Date().toISOString(),
-      });
-      saveState(state);
-      return {
-        message:
-          target.status === 'RESOLVED'
-            ? 'ส่งคำตอบและปิดเคสว่าแก้ไขเรียบร้อยแล้ว'
-            : 'ส่งคำตอบและอัปเดตสถานะเป็นกำลังดำเนินการแล้ว',
-        ticket: target,
-      } as T;
-    }
   }
 
   return { ok: true, message: 'โหมดทดลองใช้งาน' } as T;

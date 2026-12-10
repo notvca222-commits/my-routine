@@ -99,7 +99,7 @@ router.post('/toggle', async (req, res, next) => {
 router.patch('/:id/note', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = z.string().uuid('รหัสบันทึกไม่ถูกต้อง').parse(req.params.id);
     const { note } = updateNoteSchema.parse(req.body);
 
     const existing = await prisma.dailyLog.findFirst({

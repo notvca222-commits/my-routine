@@ -272,7 +272,7 @@ router.post('/support', async (req, res, next) => {
 router.delete('/support/:id', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = z.string().uuid('รหัสข้อความไม่ถูกต้อง').parse(req.params.id);
     const existing = await prisma.supportMessage.findUnique({ where: { id } });
     if (!existing) {
       throw new AppError(404, 'ไม่พบข้อความนี้');

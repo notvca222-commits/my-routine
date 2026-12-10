@@ -111,7 +111,7 @@ router.get('/users', async (_req, res, next) => {
 router.patch('/users/:id/status', async (req, res, next) => {
   try {
     const admin = req.authUser!;
-    const { id } = req.params;
+    const id = z.string().uuid('รหัสผู้ใช้ไม่ถูกต้อง').parse(req.params.id);
     const { isActive, reason } = updateUserStatusSchema.parse(req.body);
 
     if (id === admin.id && !isActive) {
@@ -353,7 +353,7 @@ router.get('/tickets', async (_req, res, next) => {
 router.patch('/tickets/:id/reply', async (req, res, next) => {
   try {
     const admin = req.authUser!;
-    const { id } = req.params;
+    const id = z.string().uuid('รหัสคำร้องไม่ถูกต้อง').parse(req.params.id);
     const body = replyTicketSchema.parse(req.body);
 
     const existing = await prisma.supportTicket.findUnique({

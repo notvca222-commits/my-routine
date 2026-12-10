@@ -5,9 +5,9 @@ import { z } from 'zod';
 import { env, isAdminEmail, isInviteGateEnabled } from '../config/env';
 import { prisma } from '../config/prisma';
 import { getSupabaseAdmin } from '../config/supabase';
-import { requireAuth } from '../middleware/auth';
+import { requireAdmin, requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
-import { safeTimingCompare } from '../utils/dateTime';
+import { isValidTimezone, safeTimingCompare } from '../utils/dateTime';
 
 const router = Router();
 
@@ -31,7 +31,11 @@ const registerSchema = z.object({
   contactInfo: z.string().trim().min(1, 'กรุณากรอกช่องทางติดต่อ (LINE ID หรือเบอร์โทร)').max(100),
   registerReason: z.string().trim().max(200).optional().default(''),
   inviteCode: z.string().optional().default(''),
-  timezone: z.string().optional().default('Asia/Bangkok'),
+  timezone: z
+    .string()
+    .refine((tz) => isValidTimezone(tz), 'โซนเวลาไม่ถูกต้อง')
+    .optional()
+    .default('Asia/Bangkok'),
 });
 
 function sha256Hex(value: string): string {
@@ -98,7 +102,7 @@ router.post('/check-owner-verify', (req, res, next) => {
   }
 });
 
-router.post('/verify-owner-code', requireAuth, async (req, res, next) => {
+router.post('/verify-owner-code', requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const user = req.authUser!;
     const { code } = verifyOwnerCodeSchema.parse(req.body ?? {});

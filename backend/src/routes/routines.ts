@@ -20,6 +20,7 @@ router.use(requireAuth);
 const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
 const dateRegex = /^\d{4}-\d{2}-\d{2}$/;
 const hexColorRegex = /^#[0-9a-fA-F]{6}$/;
+const uuidParamSchema = z.string().uuid('รหัสกิจกรรมไม่ถูกต้อง');
 
 const routineBodySchema = z.object({
   title: z.string().trim().min(1, 'กรุณากรอกชื่อกิจกรรม').max(100),
@@ -216,7 +217,7 @@ router.get('/today', async (req, res, next) => {
 router.put('/:id/today-override', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = uuidParamSchema.parse(req.params.id);
     const body = todayOverrideSchema.parse(req.body);
 
     const routine = await prisma.routine.findFirst({ where: { id, userId: user.id } });
@@ -287,7 +288,7 @@ router.put('/:id/today-override', async (req, res, next) => {
 router.delete('/:id/today-override', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = uuidParamSchema.parse(req.params.id);
     const reqDate = typeof req.query.date === 'string' ? req.query.date : '';
     const reqTz = typeof req.query.timezone === 'string' ? req.query.timezone : user.timezone;
     const targetDate = dateRegex.test(reqDate) ? reqDate : getLocalDateInfo(reqTz).dateStr;
@@ -484,7 +485,7 @@ router.post('/presets', async (req, res, next) => {
 router.patch('/:id', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = uuidParamSchema.parse(req.params.id);
     const body = routineUpdateSchema.parse(req.body);
 
     const current = await prisma.routine.findFirst({
@@ -554,7 +555,7 @@ router.patch('/:id', async (req, res, next) => {
 router.post('/:id/archive', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = uuidParamSchema.parse(req.params.id);
 
     const current = await prisma.routine.findFirst({ where: { id, userId: user.id } });
     if (!current) {
@@ -580,7 +581,7 @@ router.post('/:id/archive', async (req, res, next) => {
 router.delete('/:id', async (req, res, next) => {
   try {
     const user = req.authUser!;
-    const { id } = req.params;
+    const id = uuidParamSchema.parse(req.params.id);
 
     const current = await prisma.routine.findFirst({ where: { id, userId: user.id } });
     if (!current) {
