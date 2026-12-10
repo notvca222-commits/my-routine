@@ -16,6 +16,7 @@ import {
   Settings,
   ShieldAlert,
   Sun,
+  Wallet,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { UserAvatar } from '@/components/ui/UserAvatar';
@@ -25,10 +26,11 @@ import { apiFetch } from '@/lib/api';
 import { registerServiceWorker } from '@/lib/push';
 
 const NAV_ITEMS = [
-  { href: '/today', label: 'วันนี้', icon: Clock, accent: false },
-  { href: '/manage', label: 'เพิ่มกิจกรรม', icon: PlusCircle, accent: true },
-  { href: '/weekly', label: 'รายสัปดาห์', icon: CalendarDays, accent: false },
-  { href: '/history', label: 'ประวัติ', icon: History, accent: false },
+  { href: '/today', label: 'วันนี้', compactLabel: 'วันนี้', mobileLabel: 'วันนี้', icon: Clock, accent: false },
+  { href: '/manage', label: 'เพิ่มกิจกรรม', compactLabel: 'เพิ่มงาน', mobileLabel: 'เพิ่มงาน', icon: PlusCircle, accent: true },
+  { href: '/finance', label: 'รายรับรายจ่าย', compactLabel: 'การเงิน', mobileLabel: 'การเงิน', icon: Wallet, accent: false },
+  { href: '/weekly', label: 'รายสัปดาห์', compactLabel: 'สัปดาห์', mobileLabel: 'สัปดาห์', icon: CalendarDays, accent: false },
+  { href: '/history', label: 'ประวัติ', compactLabel: 'ประวัติ', mobileLabel: 'ประวัติ', icon: History, accent: false },
 ] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -127,7 +129,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </Link>
 
           {/* Desktop & iPad Navigation Pills (Strictly Single-Line whitespace-nowrap) */}
-          <nav className="hidden shrink-0 items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 md:flex">
+          <nav className="hidden shrink-0 items-center gap-0.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 md:flex lg:gap-1">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
               const Icon = item.icon;
@@ -135,7 +137,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-bold transition-all lg:px-4 lg:text-sm ${
+                  className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-xs font-bold transition-all lg:px-3.5 lg:text-sm ${
                     active
                       ? 'bg-indigo-600 text-white shadow-glow'
                       : item.accent
@@ -144,7 +146,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span>{item.label}</span>
+                  <span className="xl:hidden">{item.compactLabel}</span>
+                  <span className="hidden xl:inline">{item.label}</span>
                 </Link>
               );
             })}
@@ -194,7 +197,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <ShieldAlert className="h-4 w-4 shrink-0" />
-                <span>Admin</span>
+                <span className="hidden lg:inline">Admin</span>
               </Link>
             )}
 
@@ -267,6 +270,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
                   <div className="mt-1.5 space-y-1">
                     <Link
+                      href="/finance"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Wallet className="h-4 w-4 text-emerald-500" />
+                      <span>กราฟรายรับรายจ่าย (7 วัน / 2 ปี)</span>
+                    </Link>
+
+                    <Link
                       href="/manage?tab=settings"
                       onClick={() => setMenuOpen(false)}
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
@@ -328,9 +340,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="mx-auto max-w-7xl px-3 pt-4 sm:px-6 sm:pt-6">{children}</main>
 
-      {/* Mobile Bottom Navigation Bar — Clean 4-Tab Bar with Cute Icons + Clear Labels */}
+      {/* Mobile Bottom Navigation Bar — Clean 5-Tab Bar with Cute Icons + Clear Labels */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/85 bg-white/95 backdrop-blur-xl dark:border-slate-800/90 dark:bg-[#090e1c]/95 md:hidden">
-        <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 pt-1.5">
+        <div className="mx-auto grid max-w-lg grid-cols-5 gap-0.5 px-1.5 pt-1.5">
           {NAV_ITEMS.map((item) => {
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const Icon = item.icon;
@@ -338,7 +350,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-all active:scale-95 ${
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl px-0.5 transition-all active:scale-95 ${
                   active
                     ? 'bg-indigo-600 text-white shadow-glow'
                     : item.accent
@@ -347,7 +359,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className={`h-5 w-5 ${active ? 'stroke-[2.5]' : ''}`} />
-                <span className="truncate text-[11px] font-bold leading-none">{item.label}</span>
+                <span className="max-w-full truncate text-[10px] font-bold leading-none">
+                  {item.mobileLabel}
+                </span>
               </Link>
             );
           })}

@@ -202,17 +202,20 @@ model NotificationLog {
 }
 
 model HourlySlot {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  logDate   String   // YYYY-MM-DD in the locked timezone
-  timezone  String   @default("Asia/Bangkok")
-  hour      Int      // 0..23 representing 00:00-01:00 through 23:00-24:00
-  activity  String   // What the user did / plans to do in this hour
-  isDone    Boolean  @default(false)
-  tag       String?  // Optional quick tag e.g. เรียน, งาน, พักผ่อน, นอน
-  color     String   @default("#6366f1")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id            String   @id @default(uuid()) @db.Uuid
+  userId        String   @db.Uuid
+  logDate       String   // YYYY-MM-DD in the locked timezone
+  timezone      String   @default("Asia/Bangkok")
+  hour          Int      // 0..23 representing 00:00-01:00 through 23:00-24:00
+  activity      String   // What the user did / plans to do in this hour
+  isDone        Boolean  @default(false)
+  tag           String?  // Optional quick tag e.g. เรียน, งาน, พักผ่อน, นอน
+  color         String   @default("#6366f1")
+  incomeAmount  Float    @default(0) // รายรับของชั่วโมงนี้ (บาท)
+  expenseAmount Float    @default(0) // รายจ่ายของชั่วโมงนี้ (บาท)
+  financeNote   String?  // รายละเอียดรายรับรายจ่ายสั้นๆ เช่น ค่าข้าว, ค่ารถ
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

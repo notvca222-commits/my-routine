@@ -232,6 +232,9 @@ export interface HourlySlotItem {
   isDone: boolean;
   tag: string | null;
   color: string;
+  incomeAmount: number;
+  expenseAmount: number;
+  financeNote: string | null;
   updatedAt: string | null;
   routineHints?: HourlyRoutineHint[];
 }
@@ -249,8 +252,116 @@ export interface HourlyDayResponse {
     totalSlots: number;
     filledCount: number;
     doneCount: number;
+    totalIncome: number;
+    totalExpense: number;
+    netBalance: number;
   };
   slots: HourlySlotItem[];
+}
+
+export interface FinanceEntryItem {
+  id: string;
+  hour: number;
+  startLabel: string;
+  endLabel: string;
+  activity: string;
+  isDone?: boolean;
+  financeNote: string | null;
+  incomeAmount: number;
+  expenseAmount: number;
+  tag: string | null;
+  color: string;
+}
+
+export interface Finance7DayItem {
+  date: string;
+  day: number;
+  dayOfWeek: number;
+  dayNameThai: string;
+  isToday: boolean;
+  income: number;
+  expense: number;
+  net: number;
+  entryCount: number;
+  entries: FinanceEntryItem[];
+}
+
+export interface Finance7DaysResponse {
+  today: string;
+  timezone: string;
+  startDate: string;
+  endDate: string;
+  totals: {
+    income: number;
+    expense: number;
+    net: number;
+  };
+  days: Finance7DayItem[];
+}
+
+export interface FinanceMonthPoint {
+  year?: number;
+  month: number;
+  key?: string;
+  income: number;
+  expense: number;
+  net: number;
+  activeDays: number;
+}
+
+export interface FinanceDaySummary {
+  date: string;
+  day: number;
+  dayOfWeek: number;
+  income: number;
+  expense: number;
+  net: number;
+  entryCount: number;
+  isToday: boolean;
+  isFuture: boolean;
+}
+
+export interface Finance2YearsResponse {
+  today: string;
+  timezone: string;
+  selectedYear: number;
+  selectedMonth: number;
+  availableYears: number[];
+  totals2Years: {
+    income: number;
+    expense: number;
+    net: number;
+  };
+  totalsSelectedYear: {
+    income: number;
+    expense: number;
+    net: number;
+  };
+  twoYearMonths: Array<{
+    year: number;
+    month: number;
+    key: string;
+    income: number;
+    expense: number;
+    net: number;
+    activeDays: number;
+  }>;
+  monthsSummary: FinanceMonthPoint[];
+  daysSummary: FinanceDaySummary[];
+}
+
+export interface FinanceDayDetailResponse {
+  date: string;
+  timezone: string;
+  dayOfWeek: number;
+  dayNameThai: string;
+  isToday: boolean;
+  totals: {
+    income: number;
+    expense: number;
+    net: number;
+  };
+  entries: FinanceEntryItem[];
 }
 
 export interface HourlyMonthSummary {

@@ -8,6 +8,7 @@ import adminRoutes from './routes/admin';
 import authRoutes from './routes/auth';
 import communityRoutes from './routes/community';
 import cronRoutes from './routes/cron';
+import financeRoutes from './routes/finance';
 import healthRoutes from './routes/health';
 import historyRoutes from './routes/history';
 import hourlyRoutes from './routes/hourly';
@@ -79,6 +80,7 @@ export function createApp() {
   app.use('/api/logs', logsRoutes);
   app.use('/api/history', historyRoutes);
   app.use('/api/hourly', hourlyRoutes);
+  app.use('/api/finance', financeRoutes);
   app.use('/api/push', pushRoutes);
   app.use('/api/line', lineRoutes);
   app.use('/api/cron', cronRoutes);

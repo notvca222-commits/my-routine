@@ -33,10 +33,13 @@ const upsertSlotSchema = z.object({
   logDate: z.string().regex(dateRegex, 'รูปแบบวันที่ต้องเป็น YYYY-MM-DD'),
   timezone: z.string().trim().min(1),
   hour: z.number().int().min(0).max(23),
-  activity: z.string().trim().max(240),
+  activity: z.string().trim().max(240).optional().default(''),
   isDone: z.boolean().optional().default(false),
   tag: z.string().trim().max(40).nullable().optional(),
   color: z.string().regex(hexColorRegex).optional().default('#6366f1'),
+  incomeAmount: z.number().min(0).max(100_000_000).optional().default(0),
+  expenseAmount: z.number().min(0).max(100_000_000).optional().default(0),
+  financeNote: z.string().trim().max(160).nullable().optional(),
 });
 
 function resolveTimezone(requested: string | undefined, fallback: string): string {
@@ -103,13 +106,20 @@ router.get('/day', async (req, res, next) => {
         isDone: saved?.isDone ?? false,
         tag: saved?.tag ?? null,
         color: saved?.color ?? '#6366f1',
+        incomeAmount: saved?.incomeAmount ?? 0,
+        expenseAmount: saved?.expenseAmount ?? 0,
+        financeNote: saved?.financeNote ?? null,
         updatedAt: saved?.updatedAt ?? null,
         routineHints,
       };
     });
 
-    const filledCount = slots.filter((s) => s.activity.trim().length > 0).length;
+    const filledCount = slots.filter(
+      (s) => s.activity.trim().length > 0 || s.incomeAmount > 0 || s.expenseAmount > 0
+    ).length;
     const doneCount = slots.filter((s) => s.isDone).length;
+    const totalIncome = slots.reduce((sum, s) => sum + s.incomeAmount, 0);
+    const totalExpense = slots.reduce((sum, s) => sum + s.expenseAmount, 0);
 
     res.json({
       date: targetDate,
@@ -124,6 +134,9 @@ router.get('/day', async (req, res, next) => {
         totalSlots: 24,
         filledCount,
         doneCount,
+        totalIncome,
+        totalExpense,
+        netBalance: totalIncome - totalExpense,
       },
       slots,
     });
@@ -138,8 +151,11 @@ router.put('/slot', async (req, res, next) => {
     const body = upsertSlotSchema.parse(req.body);
     const timezone = resolveTimezone(body.timezone, user.timezone);
 
-    // Delete row cleanly if user clears both activity and done checkbox
-    if (body.activity.length === 0 && !body.isDone) {
+    const incomeVal = Math.round(body.incomeAmount * 100) / 100;
+    const expenseVal = Math.round(body.expenseAmount * 100) / 100;
+
+    // Delete row cleanly only if activity, checkbox, AND finance are all empty
+    if (body.activity.length === 0 && !body.isDone && incomeVal === 0 && expenseVal === 0) {
       await prisma.hourlySlot.deleteMany({
         where: {
           userId: user.id,
@@ -159,6 +175,9 @@ router.put('/slot', async (req, res, next) => {
           isDone: false,
           tag: null,
           color: '#6366f1',
+          incomeAmount: 0,
+          expenseAmount: 0,
+          financeNote: null,
           updatedAt: null,
         },
       });
@@ -178,6 +197,9 @@ router.put('/slot', async (req, res, next) => {
         isDone: body.isDone,
         tag: body.tag ?? null,
         color: body.color,
+        incomeAmount: incomeVal,
+        expenseAmount: expenseVal,
+        financeNote: body.financeNote ?? null,
       },
       create: {
         userId: user.id,
@@ -188,6 +210,9 @@ router.put('/slot', async (req, res, next) => {
         isDone: body.isDone,
         tag: body.tag ?? null,
         color: body.color,
+        incomeAmount: incomeVal,
+        expenseAmount: expenseVal,
+        financeNote: body.financeNote ?? null,
       },
     });
 
@@ -201,6 +226,9 @@ router.put('/slot', async (req, res, next) => {
         isDone: slot.isDone,
         tag: slot.tag,
         color: slot.color,
+        incomeAmount: slot.incomeAmount,
+        expenseAmount: slot.expenseAmount,
+        financeNote: slot.financeNote,
         updatedAt: slot.updatedAt,
       },
     });

@@ -5,6 +5,9 @@ import {
   AdminUserRecord,
   AdminUsersResponse,
   CommunityOverviewResponse,
+  Finance2YearsResponse,
+  Finance7DaysResponse,
+  FinanceDayDetailResponse,
   HistoryDayDetailResponse,
   HistoryOverviewResponse,
   HourlyDayResponse,
@@ -16,9 +19,9 @@ import {
   WeeklyResponse,
 } from './types';
 import { THAI_DAY_FULL_BY_INDEX } from './constants';
-import { getTimezoneClockInfo } from './thaiDate';
+import { getTimezoneClockInfo, shiftDateStr } from './thaiDate';
 
-const STORAGE_KEY = 'my-routine-local-preview-v5';
+const STORAGE_KEY = 'my-routine-local-preview-v6';
 
 interface MockOverride extends RoutineDayOverride {
   routineId: string;
@@ -34,6 +37,9 @@ interface MockHourlySlot {
   isDone: boolean;
   tag: string | null;
   color: string;
+  incomeAmount: number;
+  expenseAmount: number;
+  financeNote: string | null;
   updatedAt: string;
 }
 
@@ -243,7 +249,7 @@ function buildInitialState(): PreviewState {
     addLog(day17Curr, routines[1], 'COMPLETED', 'ทบทวนบทเรียนวันที่ 17');
   }
 
-  // Seed realistic 24-hour slots in Asia/Bangkok (today, yesterday, and day 17!)
+  // Seed realistic 24-hour slots + income/expense in Asia/Bangkok (7 days + 2 years!)
   const hourlySlots: MockHourlySlot[] = [];
   const addHour = (
     dateStr: string,
@@ -252,7 +258,10 @@ function buildInitialState(): PreviewState {
     activity: string,
     isDone: boolean,
     tag: string | null = null,
-    color = '#6366f1'
+    color = '#6366f1',
+    incomeAmount = 0,
+    expenseAmount = 0,
+    financeNote: string | null = null
   ) => {
     hourlySlots.push({
       id: `hs-${dateStr}-${timezone}-${hour}`,
@@ -263,30 +272,58 @@ function buildInitialState(): PreviewState {
       isDone,
       tag,
       color,
+      incomeAmount,
+      expenseAmount,
+      financeNote,
       updatedAt: iso,
     });
   };
 
   const bkkToday = getTimezoneClockInfo('Asia/Bangkok', now).dateStr;
-  const yesterdayDt = new Date(now);
-  yesterdayDt.setDate(now.getDate() - 1);
-  const bkkYesterday = getTimezoneClockInfo('Asia/Bangkok', yesterdayDt).dateStr;
+  const bkkYesterday = shiftDateStr(bkkToday, -1);
 
-  addHour(bkkToday, 'Asia/Bangkok', 7, 'ตื่นนอน ดื่มน้ำ อาบน้ำเตรียมตัว', true, 'พักผ่อน', '#06b6d4');
-  addHour(bkkToday, 'Asia/Bangkok', 9, 'เรียนวิชาหลักและจดสรุปเลกเชอร์', true, 'เรียนหนังสือ', '#6366f1');
+  addHour(bkkToday, 'Asia/Bangkok', 7, 'ตื่นนอน ดื่มน้ำ อาบน้ำเตรียมตัว', true, 'พักผ่อน', '#06b6d4', 0, 55, 'กาแฟ + ขนมปัง');
+  addHour(bkkToday, 'Asia/Bangkok', 9, 'เรียนวิชาหลักและจดสรุปเลกเชอร์', true, 'เรียนหนังสือ', '#6366f1', 500, 0, 'รับค่าขนม/งานพิเศษ');
+  addHour(bkkToday, 'Asia/Bangkok', 12, 'พักเที่ยงทานข้าวกับเพื่อน', true, 'กินข้าว', '#f97316', 0, 85, 'ข้าวมันไก่ + น้ำ');
   addHour(bkkToday, 'Asia/Bangkok', 13, 'ทำโปรเจกต์และทบทวนโค้ด', false, 'ทำงาน/โปรเจกต์', '#0ea5e9');
   addHour(bkkToday, 'Asia/Bangkok', 20, 'อ่านภาษาอังกฤษ 30 นาที + ท่องศัพท์', false, 'อ่านอังกฤษ', '#f59e0b');
 
-  addHour(bkkYesterday, 'Asia/Bangkok', 8, 'กินข้าวเช้า + เตรียมชีทเรียน', true, 'กินข้าว', '#f97316');
-  addHour(bkkYesterday, 'Asia/Bangkok', 10, 'เข้าคลาสและทำแบบฝึกหัด', true, 'เรียนหนังสือ', '#6366f1');
-  addHour(bkkYesterday, 'Asia/Bangkok', 17, 'วิ่งออกกำลังกาย 40 นาที', true, 'ออกกำลังกาย', '#10b981');
-  addHour(bkkYesterday, 'Asia/Bangkok', 21, 'อ่านหนังสือเตรียมสอบ', true, 'เรียนหนังสือ', '#6366f1');
+  addHour(bkkYesterday, 'Asia/Bangkok', 8, 'กินข้าวเช้า + เตรียมชีทเรียน', true, 'กินข้าว', '#f97316', 0, 60, 'โจ๊ก + น้ำเต้าหู้');
+  addHour(bkkYesterday, 'Asia/Bangkok', 10, 'เข้าคลาสและทำแบบฝึกหัด', true, 'เรียนหนังสือ', '#6366f1', 350, 0, 'สอนพิเศษเพื่อน');
+  addHour(bkkYesterday, 'Asia/Bangkok', 17, 'วิ่งออกกำลังกาย 40 นาที', true, 'ออกกำลังกาย', '#10b981', 0, 40, 'น้ำเกลือแร่');
+  addHour(bkkYesterday, 'Asia/Bangkok', 21, 'อ่านหนังสือเตรียมสอบ', true, 'เรียนหนังสือ', '#6366f1', 0, 120, 'สั่งข้าวเย็น');
+
+  const sevenDaySamples = [
+    { delta: -2, inc: 600, exp: 185, incNote: 'ฟรีแลนซ์ออกแบบ', expNote: 'อาหาร + ค่ารถ' },
+    { delta: -3, inc: 200, exp: 260, incNote: 'ขายของมือสอง', expNote: 'ซื้อหนังสือ + กาแฟ' },
+    { delta: -4, inc: 450, exp: 140, incNote: 'งานพาร์ทไทม์', expNote: 'ค่าข้าว 2 มื้อ' },
+    { delta: -5, inc: 0, exp: 210, incNote: '', expNote: 'กินชาบูกับเพื่อน' },
+    { delta: -6, inc: 900, exp: 320, incNote: 'รับค่าโปรเจกต์', expNote: 'เติมเน็ต + ของใช้' },
+  ];
+  for (const s of sevenDaySamples) {
+    const dStr = shiftDateStr(bkkToday, s.delta);
+    if (s.inc > 0) addHour(dStr, 'Asia/Bangkok', 11, s.incNote, true, 'ทำงาน/โปรเจกต์', '#0ea5e9', s.inc, 0, s.incNote);
+    if (s.exp > 0) addHour(dStr, 'Asia/Bangkok', 18, s.expNote, true, 'กินข้าว', '#f97316', 0, s.exp, s.expNote);
+  }
 
   // Day 17 sample in previous month so user can immediately click month -> 17!
-  addHour(day17Prev, 'Asia/Bangkok', 9, 'ทบทวนบทที่ 1-3 ก่อนสอบกลางภาค', true, 'เรียนหนังสือ', '#6366f1');
-  addHour(day17Prev, 'Asia/Bangkok', 14, 'ทำโจทย์ภาษาอังกฤษ 2 ชุด', true, 'อ่านอังกฤษ', '#f59e0b');
-  addHour(day17Prev, 'Asia/Bangkok', 18, 'ออกกำลังกายยืดเส้น + เดินเร็ว', true, 'ออกกำลังกาย', '#10b981');
+  addHour(day17Prev, 'Asia/Bangkok', 9, 'ทบทวนบทที่ 1-3 ก่อนสอบกลางภาค', true, 'เรียนหนังสือ', '#6366f1', 1200, 0, 'เงินรายสัปดาห์');
+  addHour(day17Prev, 'Asia/Bangkok', 14, 'ทำโจทย์ภาษาอังกฤษ 2 ชุด', true, 'อ่านอังกฤษ', '#f59e0b', 0, 145, 'กาแฟ + ขนม');
+  addHour(day17Prev, 'Asia/Bangkok', 18, 'ออกกำลังกายยืดเส้น + เดินเร็ว', true, 'ออกกำลังกาย', '#10b981', 0, 95, 'ข้าวเย็น');
   addHour(day17Prev, 'Asia/Bangkok', 23, 'เข้านอนตรงเวลา', true, 'นอนหลับ', '#8b5cf6');
+
+  // Seed historical months across 2 years (currentYear and currentYear - 1) so the 2-year graph shines!
+  const currYr = now.getFullYear();
+  const prevYr = currYr - 1;
+  for (let m = 1; m <= 12; m++) {
+    const mm = String(m).padStart(2, '0');
+    addHour(`${prevYr}-${mm}-15`, 'Asia/Bangkok', 10, 'สรุปรายรับเดือนนี้', true, 'ทำงาน/โปรเจกต์', '#0ea5e9', 4200 + (m % 4) * 850, 0, 'รายรับรวมช่วงกลางเดือน');
+    addHour(`${prevYr}-${mm}-17`, 'Asia/Bangkok', 19, 'ค่าใช้จ่ายประจำเดือน', true, 'กินข้าว', '#f97316', 0, 2600 + (m % 5) * 420, 'ค่าอาหาร + เดินทาง');
+    if (m < now.getMonth()) {
+      addHour(`${currYr}-${mm}-12`, 'Asia/Bangkok', 10, 'รายรับประจำเดือน', true, 'ทำงาน/โปรเจกต์', '#0ea5e9', 4800 + (m % 3) * 950, 0, 'ค่าขนม + งานเสริม');
+      addHour(`${currYr}-${mm}-17`, 'Asia/Bangkok', 18, 'ค่าใช้จ่ายวันที่ 17', true, 'กินข้าว', '#f97316', 0, 2900 + (m % 4) * 480, 'ค่าใช้จ่ายทั่วไป');
+    }
+  }
 
   // Sample in Asia/Tokyo to demonstrate Timezone-locked history
   const tokyoToday = getTimezoneClockInfo('Asia/Tokyo', now).dateStr;
@@ -996,10 +1033,16 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         isDone: saved?.isDone ?? false,
         tag: saved?.tag ?? null,
         color: saved?.color ?? '#6366f1',
+        incomeAmount: saved?.incomeAmount ?? 0,
+        expenseAmount: saved?.expenseAmount ?? 0,
+        financeNote: saved?.financeNote ?? null,
         updatedAt: saved?.updatedAt ?? null,
         routineHints,
       };
     });
+
+    const totalIncome = slots.reduce((s, item) => s + item.incomeAmount, 0);
+    const totalExpense = slots.reduce((s, item) => s + item.expenseAmount, 0);
 
     const res: HourlyDayResponse = {
       date: targetDate,
@@ -1012,8 +1055,13 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       isFuture: targetDate > localNow.dateStr,
       summary: {
         totalSlots: 24,
-        filledCount: slots.filter((s) => s.activity.trim().length > 0).length,
+        filledCount: slots.filter(
+          (s) => s.activity.trim().length > 0 || s.incomeAmount > 0 || s.expenseAmount > 0
+        ).length,
         doneCount: slots.filter((s) => s.isDone).length,
+        totalIncome,
+        totalExpense,
+        netBalance: totalIncome - totalExpense,
       },
       slots,
     };
@@ -1022,14 +1070,26 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
 
   if (pathname === '/api/hourly/slot' && method === 'PUT') {
     const timezone = body.timezone || state.timezone || 'Asia/Bangkok';
-    const { logDate, hour, activity = '', isDone = false, tag = null, color = '#6366f1' } = body;
+    const {
+      logDate,
+      hour,
+      activity = '',
+      isDone = false,
+      tag = null,
+      color = '#6366f1',
+      incomeAmount = 0,
+      expenseAmount = 0,
+      financeNote = null,
+    } = body;
     if (!state.hourlySlots) state.hourlySlots = [];
     const idx = state.hourlySlots.findIndex(
       (s) => s.logDate === logDate && s.timezone === timezone && s.hour === hour
     );
     const trimmed = String(activity).trim();
+    const incVal = Math.max(0, Number(incomeAmount) || 0);
+    const expVal = Math.max(0, Number(expenseAmount) || 0);
 
-    if (trimmed.length === 0 && !isDone) {
+    if (trimmed.length === 0 && !isDone && incVal === 0 && expVal === 0) {
       if (idx >= 0) state.hourlySlots.splice(idx, 1);
       saveState(state);
       return {
@@ -1043,6 +1103,9 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
           isDone: false,
           tag: null,
           color: '#6366f1',
+          incomeAmount: 0,
+          expenseAmount: 0,
+          financeNote: null,
           updatedAt: null,
         },
       } as T;
@@ -1057,6 +1120,9 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       isDone: Boolean(isDone),
       tag,
       color,
+      incomeAmount: incVal,
+      expenseAmount: expVal,
+      financeNote: financeNote ? String(financeNote).trim() : null,
       updatedAt: new Date().toISOString(),
     };
     if (idx >= 0) state.hourlySlots[idx] = updated;
@@ -1071,6 +1137,183 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         endLabel: `${String(hour + 1).padStart(2, '0')}:00`,
       },
     } as T;
+  }
+
+  // Finance Analytics Mock APIs (7-Day & 2-Year Views locked to Time Zone)
+  if (pathname === '/api/finance/7days' && method === 'GET') {
+    const timezone = url.searchParams.get('timezone') || state.timezone || 'Asia/Bangkok';
+    const localNow = getTimezoneClockInfo(timezone, now);
+    const startDate = shiftDateStr(localNow.dateStr, -6);
+    const list = (state.hourlySlots || []).filter(
+      (s) => s.timezone === timezone && (s.incomeAmount > 0 || s.expenseAmount > 0)
+    );
+
+    const days = Array.from({ length: 7 }, (_, idx) => {
+      const dateStr = shiftDateStr(startDate, idx);
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+      const daySlots = list
+        .filter((s) => s.logDate === dateStr)
+        .sort((a, b) => a.hour - b.hour);
+      const income = daySlots.reduce((s, x) => s + x.incomeAmount, 0);
+      const expense = daySlots.reduce((s, x) => s + x.expenseAmount, 0);
+      return {
+        date: dateStr,
+        day: d,
+        dayOfWeek: dow,
+        dayNameThai: THAI_DAY_FULL_BY_INDEX[dow],
+        isToday: dateStr === localNow.dateStr,
+        income,
+        expense,
+        net: income - expense,
+        entryCount: daySlots.length,
+        entries: daySlots.map((s) => ({
+          id: s.id,
+          hour: s.hour,
+          startLabel: `${String(s.hour).padStart(2, '0')}:00`,
+          endLabel: `${String(s.hour + 1).padStart(2, '0')}:00`,
+          activity: s.activity,
+          financeNote: s.financeNote,
+          incomeAmount: s.incomeAmount,
+          expenseAmount: s.expenseAmount,
+          tag: s.tag,
+          color: s.color,
+        })),
+      };
+    });
+
+    const totalIncome = days.reduce((s, d) => s + d.income, 0);
+    const totalExpense = days.reduce((s, d) => s + d.expense, 0);
+    const res: Finance7DaysResponse = {
+      today: localNow.dateStr,
+      timezone,
+      startDate,
+      endDate: localNow.dateStr,
+      totals: { income: totalIncome, expense: totalExpense, net: totalIncome - totalExpense },
+      days,
+    };
+    return res as T;
+  }
+
+  if (pathname === '/api/finance/2years' && method === 'GET') {
+    const timezone = url.searchParams.get('timezone') || state.timezone || 'Asia/Bangkok';
+    const localNow = getTimezoneClockInfo(timezone, now);
+    const currentYear = localNow.year;
+    const prevYear = currentYear - 1;
+    const selectedYear = Number(url.searchParams.get('year') || currentYear);
+    const selectedMonth = Number(url.searchParams.get('month') || localNow.month);
+    const list = (state.hourlySlots || []).filter(
+      (s) => s.timezone === timezone && (s.incomeAmount > 0 || s.expenseAmount > 0)
+    );
+
+    const twoYearMonths = [];
+    for (const yr of [prevYear, currentYear]) {
+      for (let m = 1; m <= 12; m++) {
+        const prefix = `${yr}-${String(m).padStart(2, '0')}`;
+        const rows = list.filter((s) => s.logDate.startsWith(prefix));
+        const income = rows.reduce((s, r) => s + r.incomeAmount, 0);
+        const expense = rows.reduce((s, r) => s + r.expenseAmount, 0);
+        twoYearMonths.push({
+          year: yr,
+          month: m,
+          key: prefix,
+          income,
+          expense,
+          net: income - expense,
+          activeDays: new Set(rows.map((r) => r.logDate)).size,
+        });
+      }
+    }
+
+    const monthsSummary = Array.from({ length: 12 }, (_, idx) => {
+      const m = idx + 1;
+      const prefix = `${selectedYear}-${String(m).padStart(2, '0')}`;
+      const rows = list.filter((s) => s.logDate.startsWith(prefix));
+      const income = rows.reduce((s, r) => s + r.incomeAmount, 0);
+      const expense = rows.reduce((s, r) => s + r.expenseAmount, 0);
+      return {
+        month: m,
+        income,
+        expense,
+        net: income - expense,
+        activeDays: new Set(rows.map((r) => r.logDate)).size,
+      };
+    });
+
+    const daysInMonth = new Date(Date.UTC(selectedYear, selectedMonth, 0)).getUTCDate();
+    const daysSummary = Array.from({ length: daysInMonth }, (_, idx) => {
+      const day = idx + 1;
+      const dateStr = `${selectedYear}-${String(selectedMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dow = new Date(Date.UTC(selectedYear, selectedMonth - 1, day)).getUTCDay();
+      const rows = list.filter((s) => s.logDate === dateStr);
+      const income = rows.reduce((s, r) => s + r.incomeAmount, 0);
+      const expense = rows.reduce((s, r) => s + r.expenseAmount, 0);
+      return {
+        date: dateStr,
+        day,
+        dayOfWeek: dow,
+        income,
+        expense,
+        net: income - expense,
+        entryCount: rows.length,
+        isToday: dateStr === localNow.dateStr,
+        isFuture: dateStr > localNow.dateStr,
+      };
+    });
+
+    const inc2 = twoYearMonths.reduce((s, m) => s + m.income, 0);
+    const exp2 = twoYearMonths.reduce((s, m) => s + m.expense, 0);
+    const incY = monthsSummary.reduce((s, m) => s + m.income, 0);
+    const expY = monthsSummary.reduce((s, m) => s + m.expense, 0);
+
+    const res: Finance2YearsResponse = {
+      today: localNow.dateStr,
+      timezone,
+      selectedYear,
+      selectedMonth,
+      availableYears: [prevYear, currentYear],
+      totals2Years: { income: inc2, expense: exp2, net: inc2 - exp2 },
+      totalsSelectedYear: { income: incY, expense: expY, net: incY - expY },
+      twoYearMonths,
+      monthsSummary,
+      daysSummary,
+    };
+    return res as T;
+  }
+
+  if (pathname === '/api/finance/day' && method === 'GET') {
+    const timezone = url.searchParams.get('timezone') || state.timezone || 'Asia/Bangkok';
+    const localNow = getTimezoneClockInfo(timezone, now);
+    const dateStr = url.searchParams.get('date') || localNow.dateStr;
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    const rows = (state.hourlySlots || [])
+      .filter((s) => s.timezone === timezone && s.logDate === dateStr && (s.incomeAmount > 0 || s.expenseAmount > 0))
+      .sort((a, b) => a.hour - b.hour);
+    const income = rows.reduce((s, r) => s + r.incomeAmount, 0);
+    const expense = rows.reduce((s, r) => s + r.expenseAmount, 0);
+    const res: FinanceDayDetailResponse = {
+      date: dateStr,
+      timezone,
+      dayOfWeek: dow,
+      dayNameThai: THAI_DAY_FULL_BY_INDEX[dow],
+      isToday: dateStr === localNow.dateStr,
+      totals: { income, expense, net: income - expense },
+      entries: rows.map((s) => ({
+        id: s.id,
+        hour: s.hour,
+        startLabel: `${String(s.hour).padStart(2, '0')}:00`,
+        endLabel: `${String(s.hour + 1).padStart(2, '0')}:00`,
+        activity: s.activity,
+        isDone: s.isDone,
+        financeNote: s.financeNote,
+        incomeAmount: s.incomeAmount,
+        expenseAmount: s.expenseAmount,
+        tag: s.tag,
+        color: s.color,
+      })),
+    };
+    return res as T;
   }
 
   if (pathname === '/api/hourly/overview' && method === 'GET') {

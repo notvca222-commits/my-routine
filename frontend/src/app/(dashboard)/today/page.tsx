@@ -1,7 +1,21 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Check, Clock, ListChecks, Loader2, Save, Sparkles, X } from 'lucide-react';
+import Link from 'next/link';
+import {
+  ArrowDownCircle,
+  ArrowUpCircle,
+  BarChart3,
+  Check,
+  Clock,
+  ListChecks,
+  Loader2,
+  Save,
+  Sparkles,
+  Wallet,
+  X,
+} from 'lucide-react';
+import { formatBaht, HourlyFinanceBox } from '@/components/finance/HourlyFinanceBox';
 import { LiveClockHeader } from '@/components/today/LiveClockHeader';
 import { TodayActivitiesPanel } from '@/components/today/TodayActivitiesPanel';
 import { useTimezone } from '@/context/TimezoneContext';
@@ -102,20 +116,35 @@ export default function TodayPage() {
 
   const saveSlot = async (
     hour: number,
-    override?: { activity?: string; isDone?: boolean; tag?: string | null; color?: string }
+    override?: {
+      activity?: string;
+      isDone?: boolean;
+      tag?: string | null;
+      color?: string;
+      incomeAmount?: number;
+      expenseAmount?: number;
+      financeNote?: string | null;
+    }
   ) => {
     const current = slots.find((s) => s.hour === hour);
     const nextActivity = (override?.activity ?? drafts[hour] ?? '').trim();
     const nextIsDone = override?.isDone ?? current?.isDone ?? false;
     const nextTag = override?.tag !== undefined ? override.tag : (current?.tag ?? null);
     const nextColor = override?.color ?? current?.color ?? '#6366f1';
+    const nextIncome = override?.incomeAmount ?? current?.incomeAmount ?? 0;
+    const nextExpense = override?.expenseAmount ?? current?.expenseAmount ?? 0;
+    const nextFinanceNote =
+      override?.financeNote !== undefined ? override.financeNote : (current?.financeNote ?? null);
 
     if (
       current &&
       current.activity === nextActivity &&
       current.isDone === nextIsDone &&
       current.tag === nextTag &&
-      current.color === nextColor
+      current.color === nextColor &&
+      current.incomeAmount === nextIncome &&
+      current.expenseAmount === nextExpense &&
+      current.financeNote === nextFinanceNote
     ) {
       return;
     }
@@ -130,6 +159,9 @@ export default function TodayPage() {
               isDone: nextIsDone,
               tag: nextTag,
               color: nextColor,
+              incomeAmount: nextIncome,
+              expenseAmount: nextExpense,
+              financeNote: nextFinanceNote,
             }
           : s
       )
@@ -147,6 +179,9 @@ export default function TodayPage() {
           isDone: nextIsDone,
           tag: nextTag,
           color: nextColor,
+          incomeAmount: nextIncome,
+          expenseAmount: nextExpense,
+          financeNote: nextFinanceNote,
         }),
       });
 
@@ -198,10 +233,19 @@ export default function TodayPage() {
   }, [slots, periodFilter]);
 
   const filledCount = useMemo(
-    () => slots.filter((s) => (drafts[s.hour] ?? s.activity).trim().length > 0).length,
+    () =>
+      slots.filter(
+        (s) =>
+          (drafts[s.hour] ?? s.activity).trim().length > 0 ||
+          s.incomeAmount > 0 ||
+          s.expenseAmount > 0
+      ).length,
     [slots, drafts]
   );
   const doneCount = useMemo(() => slots.filter((s) => s.isDone).length, [slots]);
+  const todayIncome = useMemo(() => slots.reduce((sum, s) => sum + (s.incomeAmount || 0), 0), [slots]);
+  const todayExpense = useMemo(() => slots.reduce((sum, s) => sum + (s.expenseAmount || 0), 0), [slots]);
+  const todayNet = todayIncome - todayExpense;
 
   return (
     <div className="space-y-5">
@@ -259,12 +303,45 @@ export default function TodayPage() {
           />
         </div>
 
-        {/* RIGHT COLUMN (7 cols on lg+): 24-Hour Interactive Slots (00:00 – 24:00) */}
+        {/* RIGHT COLUMN (7 cols on lg+): 24-Hour Interactive Slots (00:00 – 24:00) + Hourly Finance */}
         <div
           className={`space-y-4 lg:col-span-7 ${
             mobileSection === 'hourly' ? 'block' : 'hidden lg:block'
           }`}
         >
+          {/* Today's Cashflow Summary Strip */}
+          <div className="surface-card flex flex-wrap items-center justify-between gap-2.5 p-3.5">
+            <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
+              <span className="inline-flex items-center gap-1 rounded-xl bg-emerald-500/12 px-2.5 py-1.5 font-mono text-emerald-700 dark:text-emerald-300">
+                <ArrowUpCircle className="h-3.5 w-3.5" />
+                รับ +{formatBaht(todayIncome)}
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-xl bg-rose-500/12 px-2.5 py-1.5 font-mono text-rose-600 dark:text-rose-300">
+                <ArrowDownCircle className="h-3.5 w-3.5" />
+                จ่าย -{formatBaht(todayExpense)}
+              </span>
+              <span
+                className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 font-mono ${
+                  todayNet >= 0
+                    ? 'bg-indigo-500/12 text-indigo-700 dark:text-indigo-300'
+                    : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                }`}
+              >
+                <Wallet className="h-3.5 w-3.5" />
+                สุทธิ {todayNet >= 0 ? '+' : '-'}
+                {formatBaht(todayNet)}
+              </span>
+            </div>
+
+            <Link
+              href="/finance"
+              className="inline-flex h-8 items-center gap-1.5 rounded-xl bg-indigo-600 px-3 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500"
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>ดูกราฟ 7 วัน / 2 ปี</span>
+            </Link>
+          </div>
+
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex w-full gap-2 overflow-x-auto pb-1 no-scrollbar sm:w-auto">
               {PERIOD_FILTERS.map((p) => (
@@ -464,6 +541,14 @@ export default function TodayPage() {
                             ))}
                           </div>
                         )}
+
+                        {/* Dedicated Income / Expense Frame Directly Under Every Hour */}
+                        <HourlyFinanceBox
+                          incomeAmount={slot.incomeAmount || 0}
+                          expenseAmount={slot.expenseAmount || 0}
+                          financeNote={slot.financeNote ?? null}
+                          onSave={(patch) => saveSlot(slot.hour, patch)}
+                        />
                       </div>
 
                       {/* Save & Check */}

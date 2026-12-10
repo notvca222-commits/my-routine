@@ -13,6 +13,7 @@ import {
   Save,
   Sparkles,
 } from 'lucide-react';
+import { HourlyFinanceBox } from '@/components/finance/HourlyFinanceBox';
 import { useTimezone } from '@/context/TimezoneContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
@@ -134,11 +135,30 @@ export default function HistoryPage() {
 
   const handleRetroSave = async (
     slot: HourlySlotItem,
-    override?: { activity?: string; isDone?: boolean }
+    override?: {
+      activity?: string;
+      isDone?: boolean;
+      incomeAmount?: number;
+      expenseAmount?: number;
+      financeNote?: string | null;
+    }
   ) => {
     const nextActivity = (override?.activity ?? drafts[slot.hour] ?? '').trim();
     const nextIsDone = override?.isDone ?? slot.isDone;
-    if (nextActivity === slot.activity && nextIsDone === slot.isDone) return;
+    const nextIncome = override?.incomeAmount ?? slot.incomeAmount ?? 0;
+    const nextExpense = override?.expenseAmount ?? slot.expenseAmount ?? 0;
+    const nextNote =
+      override?.financeNote !== undefined ? override.financeNote : (slot.financeNote ?? null);
+
+    if (
+      nextActivity === slot.activity &&
+      nextIsDone === slot.isDone &&
+      nextIncome === (slot.incomeAmount ?? 0) &&
+      nextExpense === (slot.expenseAmount ?? 0) &&
+      nextNote === (slot.financeNote ?? null)
+    ) {
+      return;
+    }
 
     try {
       await apiFetch('/api/hourly/slot', {
@@ -151,6 +171,9 @@ export default function HistoryPage() {
           isDone: nextIsDone,
           tag: slot.tag,
           color: slot.color,
+          incomeAmount: nextIncome,
+          expenseAmount: nextExpense,
+          financeNote: nextNote,
         }),
       });
       showToast({
@@ -204,7 +227,13 @@ export default function HistoryPage() {
   const displayedSlots = useMemo(() => {
     if (!dayData) return [];
     if (showAll24Hours) return dayData.slots;
-    return dayData.slots.filter((s) => s.activity.trim().length > 0 || s.isDone);
+    return dayData.slots.filter(
+      (s) =>
+        s.activity.trim().length > 0 ||
+        s.isDone ||
+        (s.incomeAmount || 0) > 0 ||
+        (s.expenseAmount || 0) > 0
+    );
   }, [dayData, showAll24Hours]);
 
   return (
@@ -615,6 +644,12 @@ export default function HistoryPage() {
                         }}
                         placeholder={`บันทึกย้อนหลังช่วง ${slot.startLabel} – ${slot.endLabel} น.`}
                         className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 text-sm font-medium text-slate-900 outline-none focus:border-indigo-500 focus:bg-white dark:border-slate-700/80 dark:bg-slate-900 dark:text-white"
+                      />
+                      <HourlyFinanceBox
+                        incomeAmount={slot.incomeAmount || 0}
+                        expenseAmount={slot.expenseAmount || 0}
+                        financeNote={slot.financeNote ?? null}
+                        onSave={(patch) => handleRetroSave(slot, patch)}
                       />
                     </div>
 
