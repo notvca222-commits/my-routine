@@ -23,6 +23,7 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
@@ -531,15 +532,13 @@ export default function AdminPage() {
                   >
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="min-w-0 flex-1 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`h-2.5 w-2.5 rounded-full ${
-                              !u.isActive
-                                ? 'bg-rose-500'
-                                : u.isOnline
-                                  ? 'bg-emerald-500 animate-pulse'
-                                  : 'bg-slate-400'
-                            }`}
+                        <div className="flex flex-wrap items-center gap-2.5">
+                          <UserAvatar
+                            src={u.avatarUrl}
+                            name={u.displayName}
+                            size="sm"
+                            online={u.isOnline}
+                            banned={!u.isActive}
                           />
                           <h3 className="text-base font-bold text-slate-900 dark:text-white sm:text-lg">
                             {u.displayName}

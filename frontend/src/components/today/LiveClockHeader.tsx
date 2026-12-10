@@ -118,11 +118,17 @@ export function LiveClockHeader({
               <span className="hidden sm:inline">• {timezone}</span>
             </div>
 
-            <div className="mt-1.5 font-mono text-5xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-6xl">
+            <div
+              suppressHydrationWarning
+              className="mt-1.5 font-mono text-5xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-6xl"
+            >
               {clock.timeStr}
             </div>
 
-            <p className="mt-1 text-base font-semibold text-slate-600 dark:text-slate-300">
+            <p
+              suppressHydrationWarning
+              className="mt-1 text-base font-semibold text-slate-600 dark:text-slate-300"
+            >
               {formatThaiFullDate(clock.dateStr)}
             </p>
           </div>

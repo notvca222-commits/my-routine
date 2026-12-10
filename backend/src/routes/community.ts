@@ -60,6 +60,7 @@ router.get('/overview', async (req, res, next) => {
         select: {
           id: true,
           displayName: true,
+          avatarUrl: true,
           role: true,
           isActive: true,
           lastSeenAt: true,
@@ -89,6 +90,7 @@ router.get('/overview', async (req, res, next) => {
       return {
         id: u.id,
         displayName: u.displayName,
+        avatarUrl: u.avatarUrl,
         role: u.role,
         isActive: u.isActive,
         isOnline,

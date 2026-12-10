@@ -177,6 +177,7 @@ export interface ProfileResponse {
     id: string;
     email: string;
     displayName: string;
+    avatarUrl: string | null;
     fullName: string | null;
     contactInfo: string | null;
     role: UserRole;
@@ -290,6 +291,7 @@ export interface AdminUserRecord {
   id: string;
   email: string;
   displayName: string;
+  avatarUrl: string | null;
   fullName: string | null;
   contactInfo: string | null;
   registerReason: string | null;
@@ -326,6 +328,7 @@ export interface AdminUsersResponse {
 export interface CommunityMember {
   id: string;
   displayName: string;
+  avatarUrl: string | null;
   role: UserRole;
   isActive: boolean;
   isOnline: boolean;

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   Archive,
@@ -24,18 +25,12 @@ import { OverlapWarning, Routine } from '@/lib/types';
 
 type ManageTab = 'routines' | 'settings';
 
-export default function ManagePage() {
+function ManagePageContent() {
+  const searchParams = useSearchParams();
   const { showToast } = useToast();
-  const [activeTab, setActiveTab] = useState<ManageTab>('routines');
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('tab') === 'settings') {
-        setActiveTab('settings');
-      }
-    }
-  }, []);
+  const [activeTab, setActiveTab] = useState<ManageTab>(
+    searchParams.get('tab') === 'settings' ? 'settings' : 'routines'
+  );
   const [routines, setRoutines] = useState<Routine[]>([]);
   const [showArchived, setShowArchived] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -43,6 +38,11 @@ export default function ManagePage() {
   const [editingRoutine, setEditingRoutine] = useState<Routine | null>(null);
   const [saving, setSaving] = useState(false);
   const [overlaps, setOverlaps] = useState<OverlapWarning[]>([]);
+
+  useEffect(() => {
+    const tabParam = searchParams.get('tab');
+    setActiveTab(tabParam === 'settings' ? 'settings' : 'routines');
+  }, [searchParams]);
 
   const loadRoutines = useCallback(async () => {
     setLoading(true);
@@ -423,5 +423,20 @@ export default function ManagePage() {
         onSubmit={handleSubmitForm}
       />
     </div>
+  );
+}
+
+export default function ManagePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="space-y-4">
+          <div className="h-32 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+          <div className="h-44 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+        </div>
+      }
+    >
+      <ManagePageContent />
+    </Suspense>
   );
 }

@@ -1,11 +1,28 @@
-/* My Routine Service Worker — Web Push Notifications & Basic App Shell */
+/* My Routine Service Worker — Web Push & Local Device Test Notifications */
 
-self.addEventListener('install', (event) => {
+self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
+});
+
+self.addEventListener('message', (event) => {
+  const payload = event.data;
+  if (payload && payload.type === 'LOCAL_TEST_NOTIFICATION') {
+    event.waitUntil(
+      self.registration.showNotification(payload.title || 'ทดสอบแจ้งเตือน My Routine', {
+        body: payload.body || 'ระบบแจ้งเตือนบนอุปกรณ์นี้ทำงานได้ปกติแล้ว!',
+        icon: '/icons/icon-192.png',
+        badge: '/icons/icon-192.png',
+        tag: payload.tag || 'my-routine-local-test',
+        renotify: true,
+        vibrate: [200, 100, 200],
+        data: { url: payload.url || '/today' },
+      })
+    );
+  }
 });
 
 self.addEventListener('push', (event) => {
@@ -37,9 +54,7 @@ self.addEventListener('push', (event) => {
       routineId: data.routineId,
       logDate: data.logDate,
     },
-    actions: [
-      { action: 'open', title: 'เปิดเช็กตาราง' },
-    ],
+    actions: [{ action: 'open', title: 'เปิดเช็กตาราง' }],
   };
 
   event.waitUntil(self.registration.showNotification(data.title, options));

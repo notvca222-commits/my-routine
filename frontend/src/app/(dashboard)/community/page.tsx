@@ -16,6 +16,7 @@ import {
   Users,
   UserX,
 } from 'lucide-react';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
@@ -226,9 +227,9 @@ export default function CommunityPage() {
             {data.onlineUsers.map((u) => (
               <span
                 key={u.id}
-                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/30 bg-emerald-500/10 py-1 pl-1 pr-3 text-xs font-bold text-emerald-700 dark:text-emerald-300"
               >
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                <UserAvatar src={u.avatarUrl} name={u.displayName} size="xs" online={true} />
                 <span>{u.displayName}</span>
                 {u.role === 'ADMIN' && (
                   <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] text-white">
@@ -523,18 +524,13 @@ export default function CommunityPage() {
                 }`}
               >
                 <div className="flex items-center gap-3">
-                  <div className="relative flex h-10 w-10 items-center justify-center rounded-full bg-indigo-500/15 font-bold text-indigo-600 dark:text-indigo-300">
-                    {m.displayName.slice(0, 1).toUpperCase()}
-                    <span
-                      className={`absolute bottom-0 right-0 h-3 w-3 rounded-full ring-2 ring-white dark:ring-slate-900 ${
-                        !m.isActive
-                          ? 'bg-rose-500'
-                          : m.isOnline
-                            ? 'bg-emerald-500'
-                            : 'bg-slate-400'
-                      }`}
-                    />
-                  </div>
+                  <UserAvatar
+                    src={m.avatarUrl}
+                    name={m.displayName}
+                    size="md"
+                    online={m.isOnline}
+                    banned={!m.isActive}
+                  />
                   <div>
                     <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900 dark:text-white">
                       <span>{m.displayName}</span>

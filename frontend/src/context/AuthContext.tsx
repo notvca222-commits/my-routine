@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { apiFetch, ApiError } from '@/lib/api';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
@@ -11,6 +11,10 @@ interface AuthContextValue {
   session: Session | null;
   role: UserRole;
   isAdmin: boolean;
+  profileDisplayName: string;
+  profileAvatarUrl: string | null;
+  updateProfileCache: (patch: { displayName?: string; avatarUrl?: string | null }) => void;
+  refreshProfile: () => Promise<void>;
   loading: boolean;
   configured: boolean;
   isPreviewMode: boolean;
@@ -22,20 +26,25 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 const PREVIEW_USER = {
   id: 'preview-admin',
-  email: 'admin@myroutine.local',
-  user_metadata: { displayName: 'เจ้าของเว็บ (Admin)' },
+  email: 'notvca222@gmail.com',
+  user_metadata: { displayName: 'ศิริชัย (Admin)' },
 } as unknown as User;
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [role, setRole] = useState<UserRole>('USER');
+  const [profileDisplayName, setProfileDisplayName] = useState<string>('ผู้ใช้งาน');
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null);
   const [isPreviewMode, setIsPreviewMode] = useState(false);
   const [loading, setLoading] = useState(true);
   const configured = isSupabaseConfigured();
 
   useEffect(() => {
     if (!configured) {
-      if (typeof window !== 'undefined' && window.sessionStorage.getItem('my-routine-preview') === '1') {
+      if (
+        typeof window !== 'undefined' &&
+        window.sessionStorage.getItem('my-routine-preview') === '1'
+      ) {
         setIsPreviewMode(true);
         setRole('ADMIN');
       }
@@ -57,7 +66,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
       setSession(nextSession ?? null);
-      if (!nextSession) setRole('USER');
+      if (!nextSession) {
+        setRole('USER');
+        setProfileAvatarUrl(null);
+      }
       setLoading(false);
     });
 
@@ -67,36 +79,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [configured]);
 
-  // Fetch user role & enforce disabled account lock from backend
-  useEffect(() => {
-    if (isPreviewMode) {
-      setRole('ADMIN');
-      return;
-    }
-    if (!session?.access_token) return;
-
-    let active = true;
-    apiFetch<ProfileResponse>('/api/profile')
-      .then((res) => {
-        if (!active) return;
-        setRole(res.user.role);
-      })
-      .catch(async (err) => {
-        if (!active) return;
-        if (err instanceof ApiError && err.status === 403) {
-          const supabase = getSupabaseClient();
-          await supabase.auth.signOut();
-          setSession(null);
-          if (typeof window !== 'undefined') {
-            window.location.href = `/login?disabled=1&msg=${encodeURIComponent(err.message)}`;
-          }
+  const refreshProfile = useCallback(async () => {
+    if (!isPreviewMode && !session?.access_token) return;
+    try {
+      const res = await apiFetch<ProfileResponse>('/api/profile');
+      setRole(res.user.role);
+      setProfileDisplayName(res.user.displayName);
+      setProfileAvatarUrl(res.user.avatarUrl ?? null);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 403 && !isPreviewMode) {
+        const supabase = getSupabaseClient();
+        await supabase.auth.signOut();
+        setSession(null);
+        if (typeof window !== 'undefined') {
+          window.location.href = `/login?disabled=1&msg=${encodeURIComponent(err.message)}`;
         }
-      });
+      }
+    }
+  }, [isPreviewMode, session?.access_token]);
 
-    return () => {
-      active = false;
-    };
-  }, [session?.access_token, isPreviewMode]);
+  useEffect(() => {
+    refreshProfile();
+  }, [refreshProfile]);
+
+  const updateProfileCache = useCallback(
+    (patch: { displayName?: string; avatarUrl?: string | null }) => {
+      if (patch.displayName !== undefined) setProfileDisplayName(patch.displayName);
+      if (patch.avatarUrl !== undefined) setProfileAvatarUrl(patch.avatarUrl);
+    },
+    []
+  );
 
   const enterPreviewMode = () => {
     if (configured) return;
@@ -114,6 +126,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       setIsPreviewMode(false);
       setRole('USER');
+      setProfileAvatarUrl(null);
       return;
     }
     if (!configured) return;
@@ -121,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await supabase.auth.signOut();
     setSession(null);
     setRole('USER');
+    setProfileAvatarUrl(null);
   };
 
   return (
@@ -130,6 +144,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         session,
         role,
         isAdmin: role === 'ADMIN',
+        profileDisplayName,
+        profileAvatarUrl,
+        updateProfileCache,
+        refreshProfile,
         loading,
         configured,
         isPreviewMode,

@@ -1,15 +1,18 @@
 import { Router } from 'express';
 import { prisma } from '../config/prisma';
-import { isInviteGateEnabled, isLineConfigured, isWebPushConfigured } from '../config/env';
+import { env, isInviteGateEnabled, isLineConfigured, isWebPushConfigured } from '../config/env';
 
 const router = Router();
 
 router.get('/', async (_req, res) => {
-  let dbStatus: 'connected' | 'disconnected' = 'connected';
-  try {
-    await prisma.$queryRaw`SELECT 1`;
-  } catch {
-    dbStatus = 'disconnected';
+  let dbStatus: 'connected' | 'disconnected' | 'not_configured' = 'not_configured';
+  if (env.DATABASE_URL.trim()) {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      dbStatus = 'connected';
+    } catch {
+      dbStatus = 'disconnected';
+    }
   }
 
   res.json({

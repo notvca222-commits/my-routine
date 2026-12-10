@@ -61,6 +61,8 @@ interface PreviewState {
   adminActions: AdminActionLogItem[];
   tickets: AdminTicketItem[];
   displayName: string;
+  avatarUrl: string | null;
+  pushDevicesCount: number;
   timezone: string;
   lineNotifyEnabled: boolean;
   lineMorningDigestEnabled: boolean;
@@ -295,6 +297,7 @@ function buildInitialState(): PreviewState {
       id: 'preview-admin',
       email: 'notvca222@gmail.com',
       displayName: 'ศิริชัย (Admin)',
+      avatarUrl: null,
       fullName: 'ศิริชัย โดดลิบ',
       contactInfo: 'notvca222@gmail.com',
       registerReason: 'เจ้าของระบบ (Admin หลัก)',
@@ -315,6 +318,7 @@ function buildInitialState(): PreviewState {
       id: 'preview-friend-1',
       email: 'min.friend@example.com',
       displayName: 'มิน',
+      avatarUrl: null,
       fullName: 'มินตรา สุขใจ',
       contactInfo: 'LINE: min_study / 089-123-4567',
       registerReason: 'เพื่อนในเซกชันเดียวกัน',
@@ -335,6 +339,7 @@ function buildInitialState(): PreviewState {
       id: 'preview-friend-2',
       email: 'boss.dev@example.com',
       displayName: 'บอส',
+      avatarUrl: null,
       fullName: 'ธนกร วงศ์ดี',
       contactInfo: 'LINE: boss_th',
       registerReason: 'เพื่อนกลุ่มโปรเจกต์',
@@ -355,6 +360,7 @@ function buildInitialState(): PreviewState {
       id: 'preview-stranger-1',
       email: 'unknown99@mail.com',
       displayName: 'guest99',
+      avatarUrl: null,
       fullName: 'ไม่ระบุชื่อจริง',
       contactInfo: '-',
       registerReason: 'เจอลิงก์มาจากกลุ่มอื่น',
@@ -445,7 +451,9 @@ function buildInitialState(): PreviewState {
     adminUsers,
     adminActions,
     tickets,
-    displayName: 'เจ้าของเว็บ (Admin)',
+    displayName: 'ศิริชัย (Admin)',
+    avatarUrl: null,
+    pushDevicesCount: 0,
     timezone: 'Asia/Bangkok',
     lineNotifyEnabled: true,
     lineMorningDigestEnabled: false,
@@ -879,10 +887,11 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     const res: ProfileResponse = {
       user: {
         id: 'preview-admin',
-        email: 'admin@myroutine.local',
+        email: 'notvca222@gmail.com',
         displayName: state.displayName,
-        fullName: 'ผู้ดูแลระบบหลัก',
-        contactInfo: 'LINE: @owner',
+        avatarUrl: state.avatarUrl ?? null,
+        fullName: 'ศิริชัย โดดลิบ',
+        contactInfo: 'notvca222@gmail.com',
         role: 'ADMIN',
         isActive: true,
         timezone: state.timezone,
@@ -895,8 +904,8 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         createdAt: new Date().toISOString(),
       },
       notifications: {
-        webPushConfigured: false,
-        pushDevicesCount: 0,
+        webPushConfigured: true,
+        pushDevicesCount: state.pushDevicesCount ?? 0,
         lineConfigured: false,
         lineBotAddFriendUrl: null,
         lineQuotaUsed: 12,
@@ -904,22 +913,50 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
       },
       invite: {
         enabled: true,
-        code: 'myroutine-friends-2026',
-        shareUrl: 'http://localhost:3000/register?invite=myroutine-friends-2026',
+        code: 'mr-1667edd232c1',
+        shareUrl: 'http://localhost:3000/register?invite=mr-1667edd232c1',
       },
     };
     return res as T;
   }
 
   if (pathname === '/api/profile' && method === 'PATCH') {
-    if (body.displayName) state.displayName = body.displayName;
+    if (body.displayName) {
+      state.displayName = body.displayName;
+      const me = (state.adminUsers || []).find((u) => u.id === 'preview-admin');
+      if (me) me.displayName = body.displayName;
+    }
+    if (body.avatarUrl !== undefined) {
+      state.avatarUrl = body.avatarUrl;
+      const me = (state.adminUsers || []).find((u) => u.id === 'preview-admin');
+      if (me) me.avatarUrl = body.avatarUrl;
+    }
     if (body.timezone) state.timezone = body.timezone;
     if (typeof body.lineNotifyEnabled === 'boolean') state.lineNotifyEnabled = body.lineNotifyEnabled;
     if (typeof body.lineMorningDigestEnabled === 'boolean')
       state.lineMorningDigestEnabled = body.lineMorningDigestEnabled;
     if (body.lineDigestTime) state.lineDigestTime = body.lineDigestTime;
     saveState(state);
-    return { message: 'บันทึกการตั้งค่า (โหมดทดลอง) เรียบร้อยแล้ว' } as T;
+    return { message: 'บันทึกโปรไฟล์และการตั้งค่าเรียบร้อยแล้ว' } as T;
+  }
+
+  if (pathname === '/api/push/subscribe' && method === 'POST') {
+    state.pushDevicesCount = Math.max(1, state.pushDevicesCount || 0);
+    saveState(state);
+    return {
+      message: 'เปิดรับการแจ้งเตือนบนอุปกรณ์นี้เรียบร้อยแล้ว',
+      totalDevices: state.pushDevicesCount,
+    } as T;
+  }
+
+  if (pathname === '/api/push/subscribe' && method === 'DELETE') {
+    state.pushDevicesCount = 0;
+    saveState(state);
+    return { message: 'ปิดรับการแจ้งเตือนบนอุปกรณ์นี้แล้ว' } as T;
+  }
+
+  if (pathname === '/api/push/test' && method === 'POST') {
+    return { message: 'ส่งการแจ้งเตือนทดสอบไปยังเครื่องนี้เรียบร้อยแล้ว!' } as T;
   }
 
   if (pathname === '/api/profile/line-link-code' && method === 'POST') {
@@ -1107,6 +1144,7 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
     const members = users.map((u) => ({
       id: u.id,
       displayName: u.displayName,
+      avatarUrl: u.avatarUrl ?? null,
       role: u.role,
       isActive: u.isActive,
       isOnline: u.isActive && u.isOnline,

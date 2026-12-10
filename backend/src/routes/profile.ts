@@ -18,8 +18,16 @@ router.use(requireAuth);
 
 const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
 
+const avatarDataUrlRegex = /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
 const updateProfileSchema = z.object({
   displayName: z.string().trim().min(1).max(60).optional(),
+  avatarUrl: z
+    .string()
+    .max(120_000, 'ขนาดไฟล์รูปโปรไฟล์ใหญ่เกินไป กรุณาเลือกรูปใหม่')
+    .regex(avatarDataUrlRegex, 'รูปแบบรูปโปรไฟล์ไม่ถูกต้อง (รองรับ JPG, PNG, WebP)')
+    .nullable()
+    .optional(),
   timezone: z.string().trim().optional(),
   lineUserId: z.string().trim().max(80).nullable().optional(),
   lineNotifyEnabled: z.boolean().optional(),
@@ -46,6 +54,7 @@ router.get('/', async (req, res, next) => {
         id: user.id,
         email: user.email,
         displayName: user.displayName,
+        avatarUrl: user.avatarUrl,
         fullName: user.fullName,
         contactInfo: user.contactInfo,
         role: user.role,
@@ -98,6 +107,7 @@ router.patch('/', async (req, res, next) => {
       where: { id: user.id },
       data: {
         ...(body.displayName !== undefined ? { displayName: body.displayName } : {}),
+        ...(body.avatarUrl !== undefined ? { avatarUrl: body.avatarUrl } : {}),
         ...(body.timezone !== undefined ? { timezone: body.timezone } : {}),
         ...(body.lineUserId !== undefined
           ? { lineUserId: body.lineUserId ? body.lineUserId : null }
@@ -118,6 +128,7 @@ router.patch('/', async (req, res, next) => {
         id: updated.id,
         email: updated.email,
         displayName: updated.displayName,
+        avatarUrl: updated.avatarUrl,
         timezone: updated.timezone,
         lineLinked: Boolean(updated.lineUserId),
         lineNotifyEnabled: updated.lineNotifyEnabled,

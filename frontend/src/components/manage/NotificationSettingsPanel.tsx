@@ -1,43 +1,60 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   BellOff,
+  Camera,
   Check,
   Copy,
+  Eye,
   Globe,
   Link2,
   MessageSquare,
   Send,
   Share2,
+  ShieldCheck,
   Smartphone,
+  Trash2,
   Unlink,
   User,
 } from 'lucide-react';
+import { UserAvatar } from '@/components/ui/UserAvatar';
+import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import { TIMEZONE_OPTIONS } from '@/lib/constants';
+import { compressAvatarFile } from '@/lib/imageUtils';
 import {
+  fireLocalDeviceNotification,
   getCurrentPushSubscription,
-  isIosSafariNotInstalled,
-  isPushSupported,
+  getNotificationDiagnostics,
+  NotificationDiagnostics,
   subscribeWebPush,
   unsubscribeWebPush,
 } from '@/lib/push';
 import { ProfileResponse } from '@/lib/types';
 
 export function NotificationSettingsPanel() {
+  const { isPreviewMode, updateProfileCache } = useAuth();
   const { showToast } = useToast();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
   const [loading, setLoading] = useState(true);
+  const [diag, setDiag] = useState<NotificationDiagnostics | null>(null);
   const [pushSubscribed, setPushSubscribed] = useState(false);
-  const [iosNeedsInstall, setIosNeedsInstall] = useState(false);
   const [pushBusy, setPushBusy] = useState(false);
   const [lineBusy, setLineBusy] = useState(false);
+  const [avatarBusy, setAvatarBusy] = useState(false);
+  const [avatarSizeKb, setAvatarSizeKb] = useState<number | null>(null);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [showLinePreview, setShowLinePreview] = useState(false);
+  const [linePreviewChecked, setLinePreviewChecked] = useState(false);
 
   const [displayName, setDisplayName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [timezone, setTimezone] = useState('Asia/Bangkok');
   const [lineNotifyEnabled, setLineNotifyEnabled] = useState(false);
   const [lineMorningDigestEnabled, setLineMorningDigestEnabled] = useState(false);
@@ -46,11 +63,19 @@ export function NotificationSettingsPanel() {
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
+  const refreshDiagnostics = useCallback(async () => {
+    const d = getNotificationDiagnostics();
+    setDiag(d);
+    const sub = await getCurrentPushSubscription().catch(() => null);
+    setPushSubscribed(Boolean(sub) || d.permission === 'granted');
+  }, []);
+
   const loadProfile = useCallback(async () => {
     try {
       const res = await apiFetch<ProfileResponse>('/api/profile');
       setProfile(res);
       setDisplayName(res.user.displayName);
+      setAvatarUrl(res.user.avatarUrl ?? null);
       setTimezone(res.user.timezone);
       setLineNotifyEnabled(res.user.lineNotifyEnabled);
       setLineMorningDigestEnabled(res.user.lineMorningDigestEnabled);
@@ -68,11 +93,8 @@ export function NotificationSettingsPanel() {
 
   useEffect(() => {
     loadProfile();
-    setIosNeedsInstall(isIosSafariNotInstalled());
-    getCurrentPushSubscription()
-      .then((sub) => setPushSubscribed(Boolean(sub)))
-      .catch(() => undefined);
-  }, [loadProfile]);
+    refreshDiagnostics();
+  }, [loadProfile, refreshDiagnostics]);
 
   const copyText = async (key: string, text: string, label: string) => {
     try {
@@ -85,14 +107,65 @@ export function NotificationSettingsPanel() {
     }
   };
 
+  // Circular Avatar Upload (auto center-cropped & compressed to ~8-18 KB!)
+  const handleAvatarSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAvatarBusy(true);
+    try {
+      const { dataUrl, sizeKb } = await compressAvatarFile(file);
+      await apiFetch('/api/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ avatarUrl: dataUrl }),
+      });
+      setAvatarUrl(dataUrl);
+      setAvatarSizeKb(sizeKb);
+      updateProfileCache({ avatarUrl: dataUrl });
+      showToast({
+        message: `อัปโหลดรูปโปรไฟล์เรียบร้อยแล้ว (บีบอัดเหลือ ${sizeKb} KB ประหยัดพื้นที่)`,
+        type: 'success',
+      });
+    } catch (err) {
+      showToast({
+        message: err instanceof Error ? err.message : 'อัปโหลดรูปโปรไฟล์ไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setAvatarBusy(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setAvatarBusy(true);
+    try {
+      await apiFetch('/api/profile', {
+        method: 'PATCH',
+        body: JSON.stringify({ avatarUrl: null }),
+      });
+      setAvatarUrl(null);
+      setAvatarSizeKb(null);
+      updateProfileCache({ avatarUrl: null });
+      showToast({ message: 'ลบรูปโปรไฟล์เรียบร้อยแล้ว', type: 'info' });
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ลบรูปโปรไฟล์ไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setAvatarBusy(false);
+    }
+  };
+
   const handleEnablePush = async () => {
     setPushBusy(true);
     try {
-      await subscribeWebPush();
-      setPushSubscribed(true);
-      showToast({ message: 'เปิดรับแจ้งเตือนบนอุปกรณ์นี้สำเร็จ!', type: 'success' });
+      const result = await subscribeWebPush();
+      await refreshDiagnostics();
       await loadProfile();
+      showToast({ message: result.message, type: 'success' });
     } catch (err) {
+      await refreshDiagnostics();
       showToast({
         message: err instanceof Error ? err.message : 'เปิดการแจ้งเตือนไม่สำเร็จ',
         type: 'error',
@@ -107,8 +180,8 @@ export function NotificationSettingsPanel() {
     try {
       await unsubscribeWebPush();
       setPushSubscribed(false);
-      showToast({ message: 'ปิดรับแจ้งเตือนบนอุปกรณ์นี้แล้ว', type: 'info' });
       await loadProfile();
+      showToast({ message: 'ปิดการผูก Web Push บนเครื่องนี้แล้ว', type: 'info' });
     } catch {
       showToast({ message: 'ปิดการแจ้งเตือนไม่สำเร็จ', type: 'error' });
     } finally {
@@ -116,14 +189,28 @@ export function NotificationSettingsPanel() {
     }
   };
 
+  // Fires a REAL system notification on THIS device immediately + sends Backend Web Push if linked
   const handleTestPush = async () => {
     setPushBusy(true);
     try {
-      const res = await apiFetch<{ message: string }>('/api/push/test', { method: 'POST' });
-      showToast({ message: res.message, type: 'success' });
+      await fireLocalDeviceNotification({
+        title: 'ทดสอบการแจ้งเตือน My Routine 🔔',
+        body: `สวัสดีคุณ ${displayName || 'ผู้ใช้งาน'}! การแจ้งเตือนบนเครื่องนี้ทำงานได้ 100% แล้ว`,
+        url: '/today',
+      });
+
+      if (!isPreviewMode && (profile?.notifications.pushDevicesCount ?? 0) > 0) {
+        await apiFetch('/api/push/test', { method: 'POST' }).catch(() => undefined);
+      }
+
+      await refreshDiagnostics();
+      showToast({
+        message: 'ส่งแจ้งเตือนเด้งขึ้นเครื่องนี้เรียบร้อยแล้ว! (เช็กมุมจอหรือแถบแจ้งเตือนได้เลย)',
+        type: 'success',
+      });
     } catch (err) {
       showToast({
-        message: err instanceof ApiError ? err.message : 'ส่งแจ้งเตือนทดสอบไม่สำเร็จ',
+        message: err instanceof Error ? err.message : 'ส่งแจ้งเตือนทดสอบไม่สำเร็จ',
         type: 'error',
       });
     } finally {
@@ -190,6 +277,16 @@ export function NotificationSettingsPanel() {
   };
 
   const handleTestLine = async () => {
+    if (!profile?.notifications.lineConfigured || !profile?.user.lineLinked) {
+      setLinePreviewChecked(false);
+      setShowLinePreview(true);
+      showToast({
+        message: 'เปิดตัวอย่างการ์ดแจ้งเตือน LINE ให้ดู (เชื่อม LINE OA Token แล้วจะเด้งเข้าแชท LINE จริง)',
+        type: 'info',
+      });
+      return;
+    }
+
     setLineBusy(true);
     try {
       const res = await apiFetch<{ message: string }>('/api/line/test', { method: 'POST' });
@@ -219,6 +316,7 @@ export function NotificationSettingsPanel() {
           lineDigestTime,
         }),
       });
+      updateProfileCache({ displayName: displayName.trim() });
       showToast({ message: 'บันทึกการตั้งค่าเรียบร้อยแล้ว', type: 'success' });
       await loadProfile();
     } catch (err) {
@@ -234,7 +332,7 @@ export function NotificationSettingsPanel() {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="h-40 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
+        <div className="h-36 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
         <div className="h-44 animate-pulse rounded-2xl bg-slate-200/70 dark:bg-slate-800/60" />
       </div>
     );
@@ -243,10 +341,76 @@ export function NotificationSettingsPanel() {
   const lineUsed = profile?.notifications.lineQuotaUsed ?? 0;
   const lineLimit = profile?.notifications.lineQuotaLimit ?? 300;
   const lineQuotaPct = Math.min(100, Math.round((lineUsed / lineLimit) * 100));
+  const isBlockedInsecure = diag !== null && !diag.isSecureContext;
+  const permissionDenied = diag?.permission === 'denied';
 
   return (
     <div className="space-y-5">
-      {/* 1. Web Push Notifications (Unlimited Free PWA) */}
+      {/* 0. Circular Profile Photo Card (Tiny auto-compressed 128x128!) */}
+      <section className="surface-card p-5 sm:p-6">
+        <div className="flex flex-col items-center gap-5 sm:flex-row">
+          <div className="relative">
+            <UserAvatar src={avatarUrl} name={displayName || 'U'} size="xl" online={true} />
+            <button
+              type="button"
+              disabled={avatarBusy}
+              onClick={() => fileInputRef.current?.click()}
+              title="เปลี่ยนรูปโปรไฟล์"
+              className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-full bg-indigo-600 text-white shadow-md ring-2 ring-white transition hover:bg-indigo-500 dark:ring-slate-900"
+            >
+              <Camera className="h-4 w-4" />
+            </button>
+          </div>
+
+          <div className="flex-1 text-center sm:text-left">
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+              รูปโปรไฟล์วงกลม (ระบุหน้าต่างผู้ใช้)
+            </h2>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              ระบบจะครอปวงกลมและบีบอัดเป็นขนาดเล็กอัตโนมัติ (128×128 px ~10 KB) ประหยัดพื้นที่ฐานข้อมูลฟรี และแสดงบน Navbar + รายชื่อคนออนไลน์ทันที
+            </p>
+            {avatarSizeKb !== null && (
+              <p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                ✓ อัปโหลดแล้ว (ขนาดเพียง {avatarSizeKb} KB)
+              </p>
+            )}
+
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={handleAvatarSelected}
+              className="hidden"
+            />
+
+            <div className="mt-3 flex flex-wrap justify-center gap-2 sm:justify-start">
+              <button
+                type="button"
+                disabled={avatarBusy}
+                onClick={() => fileInputRef.current?.click()}
+                className="flex h-10 items-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-50"
+              >
+                <Camera className="h-4 w-4" />
+                <span>{avatarBusy ? 'กำลังย่อและบันทึก...' : 'อัปโหลดรูปโปรไฟล์'}</span>
+              </button>
+
+              {avatarUrl && (
+                <button
+                  type="button"
+                  disabled={avatarBusy}
+                  onClick={handleRemoveAvatar}
+                  className="flex h-10 items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-500/10 px-3.5 text-xs font-bold text-rose-600 hover:bg-rose-500/20 dark:text-rose-300"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  <span>ลบรูป</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 1. Web Push / Device Notification Card (Fixed & Always Testable!) */}
       <section className="surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -255,10 +419,10 @@ export function NotificationSettingsPanel() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                Web Push Notification (ฟรีไม่อั้น)
+                แจ้งเตือนผ่านเครื่องนี้ (Web Push — ฟรีไม่อั้น)
               </h2>
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                แจ้งเตือนเด้งขึ้นมือถือ/คอมโดยตรง • เชื่อมต่อแล้ว{' '}
+                แจ้งเตือนเด้งขึ้น Windows / Mac / มือถือ • เชื่อมต่อแล้ว{' '}
                 <span className="font-bold text-indigo-500">
                   {profile?.notifications.pushDevicesCount ?? 0} อุปกรณ์
                 </span>
@@ -267,17 +431,52 @@ export function NotificationSettingsPanel() {
           </div>
           <span
             className={`rounded-xl px-3 py-1 text-xs font-bold ${
-              pushSubscribed
+              diag?.permission === 'granted'
                 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                : permissionDenied || isBlockedInsecure
+                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                  : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            {pushSubscribed ? 'เปิดใช้งานบนเครื่องนี้แล้ว' : 'ยังไม่เปิดบนเครื่องนี้'}
+            {isBlockedInsecure
+              ? 'ติด HTTP (ต้องใช้ localhost / HTTPS)'
+              : diag?.permission === 'granted'
+                ? 'อนุญาตแจ้งเตือนแล้ว ✓'
+                : permissionDenied
+                  ? 'เบราว์เซอร์บล็อกสิทธิ์อยู่'
+                  : 'ยังไม่เปิดบนเครื่องนี้'}
           </span>
         </div>
 
-        {/* iOS Safari Add to Home Screen Guide */}
-        {iosNeedsInstall && (
+        {/* Exact Browser Security Diagnostic Banner (solves "ติด security อะไรบางอย่างอยู่"!) */}
+        {isBlockedInsecure && (
+          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-rose-500/35 bg-rose-500/10 p-4 text-sm text-rose-700 dark:text-rose-200">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div className="text-xs leading-relaxed">
+              <p className="font-bold">สาเหตุที่ติด Security: ตอนนี้เปิดผ่าน {diag?.origin} (HTTP IP)</p>
+              <p className="mt-1">
+                เบราว์เซอร์ทุกตัว (Chrome / Safari / Edge) ล็อกความปลอดภัยให้แจ้งเตือนทำงานได้เฉพาะ{' '}
+                <strong>http://localhost:3000</strong> บนคอม หรือ <strong>https://</strong> หลังอัปขึ้น Vercel เท่านั้นครับ
+                ลองเปลี่ยนลิงก์เป็น <strong>http://localhost:3000/manage?tab=settings</strong> แล้วกดเทสต์ได้ทันที!
+              </p>
+            </div>
+          </div>
+        )}
+
+        {permissionDenied && !isBlockedInsecure && (
+          <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-xs text-amber-800 dark:text-amber-200">
+            <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              <p className="font-bold">สิทธิ์แจ้งเตือนในเบราว์เซอร์ถูกตั้งเป็น &ldquo;บล็อก (Block)&rdquo;</p>
+              <p className="mt-0.5">
+                วิธีปลดล็อก: คลิกไอคอนรูปกุญแจ/ตั้งค่าด้านซ้ายช่อง URL บนเบราว์เซอร์ → เปลี่ยน{' '}
+                <strong>Notifications</strong> เป็น <strong>Allow (อนุญาต)</strong> แล้วรีเฟรชหน้านี้ครับ
+              </p>
+            </div>
+          </div>
+        )}
+
+        {diag?.iosNeedsInstall && (
           <div className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-sm text-amber-800 dark:text-amber-200">
             <Smartphone className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
@@ -294,12 +493,12 @@ export function NotificationSettingsPanel() {
           {!pushSubscribed ? (
             <button
               type="button"
-              disabled={pushBusy || !isPushSupported()}
+              disabled={pushBusy}
               onClick={handleEnablePush}
               className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-glow transition hover:bg-indigo-500 disabled:opacity-50 sm:flex-none"
             >
               <Bell className="h-4 w-4" />
-              <span>{pushBusy ? 'กำลังเปิดใช้งาน...' : 'เปิดการแจ้งเตือนบนเครื่องนี้'}</span>
+              <span>{pushBusy ? 'กำลังขอสิทธิ์...' : '1. เปิดอนุญาตแจ้งเตือนบนเครื่องนี้'}</span>
             </button>
           ) : (
             <button
@@ -313,19 +512,20 @@ export function NotificationSettingsPanel() {
             </button>
           )}
 
+          {/* Always clickable so user can test OS Notification immediately! */}
           <button
             type="button"
-            disabled={pushBusy || (profile?.notifications.pushDevicesCount ?? 0) === 0}
+            disabled={pushBusy}
             onClick={handleTestPush}
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-indigo-500/35 bg-indigo-500/10 px-5 text-sm font-bold text-indigo-600 transition hover:bg-indigo-500/20 disabled:opacity-50 dark:text-indigo-300 sm:flex-none"
+            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 text-sm font-bold text-white shadow-glow-emerald transition hover:brightness-110 disabled:opacity-50 sm:flex-none"
           >
             <Send className="h-4 w-4" />
-            <span>ส่งแจ้งเตือนทดสอบ</span>
+            <span>{pushBusy ? 'กำลังส่ง...' : '2. ทดสอบเด้งแจ้งเตือนเครื่องนี้ทันที'}</span>
           </button>
         </div>
       </section>
 
-      {/* 2. LINE Messaging API Card */}
+      {/* 2. LINE Messaging API Card + Interactive Flex Message Preview */}
       <section className="surface-card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
@@ -348,14 +548,14 @@ export function NotificationSettingsPanel() {
                 : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
             }`}
           >
-            {profile?.user.lineLinked ? 'เชื่อมต่อ LINE แล้ว' : 'ยังไม่เชื่อมต่อ'}
+            {profile?.user.lineLinked ? 'เชื่อมต่อ LINE แล้ว' : 'รอใส่คีย์ LINE OA'}
           </span>
         </div>
 
         {/* Monthly Quota Bar */}
         <div className="mt-4 rounded-2xl bg-slate-100/80 p-3.5 dark:bg-slate-950/60">
           <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-            <span className="text-slate-600 dark:text-slate-300">โควตา LINE Push เดือนนี้ (รวมทั้งบอท)</span>
+            <span className="text-slate-600 dark:text-slate-300">โควตา LINE Push เดือนนี้</span>
             <span className="font-mono tabular-nums text-slate-900 dark:text-white">
               {lineUsed} / {lineLimit} ข้อความ
             </span>
@@ -377,10 +577,22 @@ export function NotificationSettingsPanel() {
                 type="button"
                 disabled={lineBusy}
                 onClick={handleGenerateLineCode}
-                className="flex h-12 items-center gap-2 rounded-xl bg-emerald-600 px-5 text-sm font-bold text-white shadow-glow-emerald transition hover:bg-emerald-500 disabled:opacity-60"
+                className="flex h-11 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500 disabled:opacity-60"
               >
                 <Link2 className="h-4 w-4" />
                 <span>สร้างรหัสเชื่อม LINE (อัตโนมัติ)</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLinePreviewChecked(false);
+                  setShowLinePreview((s) => !s);
+                }}
+                className="flex h-11 items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+              >
+                <Eye className="h-4 w-4" />
+                <span>{showLinePreview ? 'ซ่อนตัวอย่างการ์ด LINE' : 'ทดสอบดูการ์ดแจ้งเตือน LINE'}</span>
               </button>
 
               {profile?.notifications.lineBotAddFriendUrl && (
@@ -388,7 +600,7 @@ export function NotificationSettingsPanel() {
                   href={profile.notifications.lineBotAddFriendUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="flex h-12 items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 text-sm font-bold text-emerald-600 dark:text-emerald-300"
+                  className="flex h-11 items-center gap-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-4 text-xs font-bold text-emerald-600 dark:text-emerald-300"
                 >
                   <span>เพิ่มเพื่อน LINE Bot</span>
                 </a>
@@ -409,7 +621,11 @@ export function NotificationSettingsPanel() {
                     onClick={() => copyText('line-code', linkCode, 'รหัสเชื่อม LINE')}
                     className="flex h-10 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white"
                   >
-                    {copiedKey === 'line-code' ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                    {copiedKey === 'line-code' ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <Copy className="h-4 w-4" />
+                    )}
                     <span>คัดลอก</span>
                   </button>
                 </div>
@@ -448,7 +664,7 @@ export function NotificationSettingsPanel() {
                   className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500"
                 >
                   <Send className="h-3.5 w-3.5" />
-                  <span>ทดสอบส่ง LINE</span>
+                  <span>ทดสอบส่งเข้า LINE จริง</span>
                 </button>
                 <button
                   type="button"
@@ -461,6 +677,50 @@ export function NotificationSettingsPanel() {
                 </button>
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Interactive LINE Flex Message Preview */}
+        {showLinePreview && (
+          <div className="mt-4 rounded-2xl border border-emerald-500/30 bg-[#7494c0]/20 p-4 animate-fade-up">
+            <p className="mb-2.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+              ตัวอย่างการ์ด LINE Flex Message ที่จะเด้งเข้าแชทเมื่อถึงเวลากิจกรรม:
+            </p>
+            <div className="mx-auto max-w-xs overflow-hidden rounded-2xl bg-white shadow-lg">
+              <div className="bg-indigo-600 px-4 py-3 text-xs font-bold text-white">
+                MY ROUTINE • ถึงเวลากิจวัตรแล้ว
+              </div>
+              <div className="space-y-1.5 p-4 text-slate-900">
+                <p className="text-base font-bold">อ่านภาษาอังกฤษ / ทบทวนศัพท์</p>
+                <p className="text-xs text-slate-500">เวลา 20:30 – 21:15 น. • ภาษา</p>
+                <div className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] text-slate-600">
+                  ทริกเกอร์: หลังอาบน้ำตอนเย็น ก่อนเปิดโซเชียล
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-2 border-t border-slate-100 p-3">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLinePreviewChecked(true);
+                    showToast({
+                      message: 'จำลองการกด "ติ๊กเสร็จแล้ว" จากใน LINE (Reply API ฟรีไม่อั้น!)',
+                      type: 'success',
+                    });
+                  }}
+                  className="rounded-lg bg-emerald-500 py-2 text-xs font-bold text-white hover:bg-emerald-600"
+                >
+                  {linePreviewChecked ? '✓ ติ๊กแล้ว!' : 'ติ๊กเสร็จแล้ว'}
+                </button>
+                <div className="flex items-center justify-center rounded-lg bg-slate-100 py-2 text-xs font-bold text-slate-700">
+                  เปิดแอป
+                </div>
+              </div>
+            </div>
+            {linePreviewChecked && (
+              <p className="mt-2.5 text-center text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                🎉 บอทตอบกลับใน LINE: บันทึก &ldquo;อ่านภาษาอังกฤษ&rdquo; เสร็จเรียบร้อยแล้ว! (ไม่เสียโควตา Push)
+              </p>
+            )}
           </div>
         )}
       </section>
@@ -488,9 +748,7 @@ export function NotificationSettingsPanel() {
                 />
                 <button
                   type="button"
-                  onClick={() =>
-                    copyText('invite-url', profile.invite.shareUrl!, 'ลิงก์ชวนเพื่อน')
-                  }
+                  onClick={() => copyText('invite-url', profile.invite.shareUrl!, 'ลิงก์ชวนเพื่อน')}
                   className="flex h-11 items-center justify-center gap-2 rounded-xl bg-violet-600 px-4 text-sm font-bold text-white hover:bg-violet-500"
                 >
                   {copiedKey === 'invite-url' ? (

@@ -16,6 +16,7 @@ import {
   Sun,
 } from 'lucide-react';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
 import { apiFetch } from '@/lib/api';
@@ -31,7 +32,8 @@ const NAV_ITEMS = [
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { user, loading, isPreviewMode, isAdmin, signOut } = useAuth();
+  const { user, loading, isPreviewMode, isAdmin, profileDisplayName, profileAvatarUrl, signOut } =
+    useAuth();
   const { theme, toggleTheme } = useTheme();
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
 
@@ -185,6 +187,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Moon className="h-4 w-4" />
               )}
             </button>
+
+            <Link
+              href="/manage?tab=settings"
+              title={`โปรไฟล์ของ ${profileDisplayName} (คลิกเพื่อเปลี่ยนรูปหรือตั้งค่าแจ้งเตือน)`}
+              className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white p-0.5 pr-2.5 transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900"
+            >
+              <UserAvatar
+                src={profileAvatarUrl}
+                name={profileDisplayName}
+                size="sm"
+                online={true}
+              />
+              <span className="hidden max-w-[90px] truncate text-xs font-bold text-slate-700 dark:text-slate-200 xl:inline">
+                {profileDisplayName}
+              </span>
+            </Link>
 
             <button
               type="button"

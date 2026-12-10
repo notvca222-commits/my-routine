@@ -53,6 +53,7 @@ model User {
   id                       String    @id @db.Uuid
   email                    String    @unique
   displayName              String    @default("ผู้ใช้งาน")
+  avatarUrl                String?   // Small compressed circular profile image (data URL <= 80KB)
   fullName                 String?
   contactInfo              String?   // เบอร์โทร หรือ LINE ID ที่กรอกตอนสมัคร
   registerReason           String?   // รู้จักจากไหน / หมายเหตุตอนสมัคร
