@@ -18,7 +18,7 @@ import {
 import { THAI_DAY_FULL_BY_INDEX } from './constants';
 import { getTimezoneClockInfo } from './thaiDate';
 
-const STORAGE_KEY = 'my-routine-local-preview-v4';
+const STORAGE_KEY = 'my-routine-local-preview-v5';
 
 interface MockOverride extends RoutineDayOverride {
   routineId: string;

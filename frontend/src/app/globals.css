@@ -6,10 +6,12 @@
   html {
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-slate-50 text-slate-900 antialiased transition-colors duration-200 dark:bg-[#070b14] dark:text-slate-100;
+    overflow-x: clip;
   }
 }
 

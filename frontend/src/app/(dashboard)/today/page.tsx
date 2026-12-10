@@ -216,30 +216,30 @@ export default function TodayPage() {
       />
 
       {/* Mobile & iPad Portrait Section Switcher (Hidden on Desktop/iPad Landscape where both sit side-by-side) */}
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 lg:hidden">
+      <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1.5 dark:border-slate-800 dark:bg-slate-900/80 lg:hidden">
         <button
           type="button"
           onClick={() => setMobileSection('activities')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:h-12 sm:text-sm ${
             mobileSection === 'activities'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 dark:text-slate-300'
           }`}
         >
-          <ListChecks className="h-4 w-4" />
-          <span>กิจกรรมวันนี้ ({todayActivities?.summary.totalCount ?? 0})</span>
+          <ListChecks className="h-4 w-4 shrink-0" />
+          <span className="truncate">กิจกรรมวันนี้ ({todayActivities?.summary.totalCount ?? 0})</span>
         </button>
         <button
           type="button"
           onClick={() => setMobileSection('hourly')}
-          className={`flex h-12 items-center justify-center gap-2 rounded-xl text-sm font-bold transition-all ${
+          className={`flex h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl px-2 text-xs font-bold transition-all sm:h-12 sm:text-sm ${
             mobileSection === 'hourly'
               ? 'bg-indigo-600 text-white shadow-glow'
               : 'text-slate-600 dark:text-slate-300'
           }`}
         >
-          <Clock className="h-4 w-4" />
-          <span>สล็อต 00:00–24:00</span>
+          <Clock className="h-4 w-4 shrink-0" />
+          <span className="truncate">สล็อต 00:00–24:00</span>
         </button>
       </div>
 

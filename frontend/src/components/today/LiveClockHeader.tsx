@@ -120,7 +120,7 @@ export function LiveClockHeader({
 
             <div
               suppressHydrationWarning
-              className="mt-1.5 font-mono text-5xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-6xl"
+              className="mt-1.5 font-mono text-4xl font-bold tracking-tight tabular-nums text-slate-900 dark:text-white sm:text-5xl md:text-6xl"
             >
               {clock.timeStr}
             </div>
@@ -197,7 +197,7 @@ export function LiveClockHeader({
               aria-label="เลือก Time Zone อื่นๆ"
               value={timezone}
               onChange={(e) => onChangeTimezone(e.target.value)}
-              className="h-9 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="h-9 w-full max-w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:w-auto"
             >
               {TIMEZONE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>

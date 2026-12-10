@@ -1,17 +1,19 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   Bell,
   CalendarDays,
+  ChevronDown,
   Clock,
   History,
   LogOut,
   MessageSquareWarning,
   Moon,
   PlusCircle,
+  Settings,
   ShieldAlert,
   Sun,
 } from 'lucide-react';
@@ -36,6 +38,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     useAuth();
   const { theme, toggleTheme } = useTheme();
   const [onlineCount, setOnlineCount] = useState<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!loading && !user) {
@@ -46,6 +50,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     registerServiceWorker().catch(() => undefined);
   }, []);
+
+  // Close mobile/profile dropdown when navigating or clicking outside
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [menuOpen]);
 
   // Free-tier DB online heartbeat (pings every 60s ONLY while browser tab is visible)
   useEffect(() => {
@@ -77,26 +97,27 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   const handleLogout = async () => {
+    setMenuOpen(false);
     await signOut();
     router.replace('/login');
   };
 
   return (
-    <div className="relative min-h-screen overflow-x-hidden pb-24 md:pb-12">
+    <div className="relative min-h-screen overflow-x-clip pb-24 md:pb-12">
       {/* Ambient Background Glow */}
       <div className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute -top-40 left-1/2 h-96 w-[44rem] -translate-x-1/2 rounded-full bg-indigo-500/12 blur-3xl dark:bg-indigo-600/15" />
         <div className="absolute right-0 top-1/3 h-72 w-72 rounded-full bg-emerald-500/10 blur-3xl dark:bg-emerald-500/10" />
       </div>
 
-      {/* Top Sticky Header */}
-      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/85 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#070b14]/85">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:px-6">
-          {/* Top-Left: Custom My Routine Logo + Brand Name */}
-          <Link href="/today" className="flex shrink-0 items-center gap-2.5 group">
-            <BrandLogo className="h-10 w-10 transition-transform duration-200 group-hover:scale-105" />
+      {/* Top Sticky Header — Zero Overflow on 360px Phone, iPad, Laptop & Desktop */}
+      <header className="sticky top-0 z-40 border-b border-slate-200/75 bg-white/90 backdrop-blur-xl dark:border-slate-800/80 dark:bg-[#070b14]/90">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:h-16 sm:px-6">
+          {/* Top-Left: Brand Logo + Name */}
+          <Link href="/today" className="group flex min-w-0 shrink-0 items-center gap-2">
+            <BrandLogo className="h-9 w-9 shrink-0 transition-transform duration-200 group-hover:scale-105 sm:h-10 sm:w-10" />
             <div className="leading-tight">
-              <p className="text-base font-extrabold tracking-tight text-[#1c2d4a] dark:text-white sm:text-lg">
+              <p className="text-sm font-extrabold tracking-tight text-[#1c2d4a] dark:text-white sm:text-lg">
                 My Routine
               </p>
               <p className="hidden text-[10px] font-medium text-slate-500 dark:text-slate-400 sm:block">
@@ -105,7 +126,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </Link>
 
-          {/* Desktop & iPad Clear Labeled Navigation */}
+          {/* Desktop & iPad Navigation Pills */}
           <nav className="hidden items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-900/90 md:flex">
             {NAV_ITEMS.map((item) => {
               const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -129,41 +150,44 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
 
-          {/* Right Quick Controls (Community/Report, LINE/Alert shortcut, Admin, Theme, Logout) */}
-          <div className="flex items-center gap-1.5">
+          {/* Right Controls: Clean 3-button layout on Mobile (zero overflow!), full tools on Desktop */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            {/* Community / Report Status (Compact pill on mobile, labeled on lg+) */}
             <Link
               href="/community"
               title="สถานะผู้ใช้ & แจ้งปัญหาต่อแอดมิน"
-              className={`flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
+              className={`flex h-9 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition sm:h-10 ${
                 pathname.startsWith('/community')
                   ? 'border-indigo-500 bg-indigo-600 text-white shadow-sm'
                   : 'border-sky-500/35 bg-sky-500/10 text-sky-700 hover:bg-sky-500/20 dark:text-sky-300'
               }`}
             >
-              <span className="relative flex h-2 w-2">
+              <span className="relative flex h-2 w-2 shrink-0">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
               </span>
-              <MessageSquareWarning className="h-4 w-4" />
+              <MessageSquareWarning className="h-4 w-4 shrink-0" />
               <span className="hidden lg:inline">
                 สถานะ/แจ้งปัญหา{onlineCount !== null ? ` (${onlineCount})` : ''}
               </span>
             </Link>
 
+            {/* Desktop-only Bell Shortcut (on mobile it's inside the Avatar menu) */}
             <Link
               href="/manage?tab=settings"
               title="ตั้งค่าแจ้งเตือน Web Push & LINE"
-              className="flex h-10 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300"
+              className="hidden h-10 items-center gap-1.5 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-2.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-500/20 dark:text-emerald-300 md:flex"
             >
               <Bell className="h-4 w-4" />
               <span className="hidden xl:inline">แจ้งเตือน</span>
             </Link>
 
+            {/* Desktop-only Admin Shortcut (on mobile it's inside the Avatar menu with a clear red badge) */}
             {isAdmin && (
               <Link
                 href="/admin"
                 title="หน้าผู้ดูแลระบบ (ดูประวัติการสมัคร & ปิดบัญชี)"
-                className={`flex h-10 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition ${
+                className={`hidden h-10 items-center gap-1.5 rounded-xl border px-2.5 text-xs font-bold transition md:flex ${
                   pathname.startsWith('/admin')
                     ? 'border-rose-500 bg-rose-600 text-white shadow-sm'
                     : 'border-rose-500/35 bg-rose-500/10 text-rose-600 hover:bg-rose-500/20 dark:text-rose-300'
@@ -174,12 +198,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               </Link>
             )}
 
+            {/* Theme Toggle */}
             <button
               type="button"
               onClick={toggleTheme}
               aria-label="สลับโหมดมืด/สว่าง"
               title="สลับโหมดมืด/สว่าง"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-10 sm:w-10"
             >
               {theme === 'dark' ? (
                 <Sun className="h-4 w-4 text-amber-400" />
@@ -188,46 +213,122 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </button>
 
-            <Link
-              href="/manage?tab=settings"
-              title={`โปรไฟล์ของ ${profileDisplayName} (คลิกเพื่อเปลี่ยนรูปหรือตั้งค่าแจ้งเตือน)`}
-              className="flex items-center gap-2 rounded-full border border-slate-200/80 bg-white p-0.5 pr-2.5 transition hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-900"
-            >
-              <UserAvatar
-                src={profileAvatarUrl}
-                name={profileDisplayName}
-                size="sm"
-                online={true}
-              />
-              <span className="hidden max-w-[90px] truncate text-xs font-bold text-slate-700 dark:text-slate-200 xl:inline">
-                {profileDisplayName}
-              </span>
-            </Link>
+            {/* Circular Profile Avatar Menu (Works cleanly on ALL devices — keeps Mobile Header spacious!) */}
+            <div ref={menuRef} className="relative">
+              <button
+                type="button"
+                onClick={() => setMenuOpen((o) => !o)}
+                aria-label="เปิดเมนูโปรไฟล์และการตั้งค่า"
+                className="flex h-9 items-center gap-1.5 rounded-full border border-slate-200/90 bg-white p-0.5 pr-2 transition hover:border-indigo-400 dark:border-slate-700 dark:bg-slate-900 sm:h-10 sm:pr-2.5"
+              >
+                <UserAvatar
+                  src={profileAvatarUrl}
+                  name={profileDisplayName}
+                  size="xs"
+                  online={true}
+                  className="sm:hidden"
+                />
+                <UserAvatar
+                  src={profileAvatarUrl}
+                  name={profileDisplayName}
+                  size="sm"
+                  online={true}
+                  className="hidden sm:inline-flex"
+                />
+                <span className="hidden max-w-[90px] truncate text-xs font-bold text-slate-700 dark:text-slate-200 xl:inline">
+                  {profileDisplayName}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 text-slate-400 transition-transform ${
+                    menuOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              title="ออกจากระบบ"
-              aria-label="ออกจากระบบ"
-              className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200/80 bg-white text-slate-500 transition hover:border-rose-300 hover:bg-rose-50 hover:text-rose-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400 dark:hover:border-rose-900 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
-            >
-              <LogOut className="h-4 w-4" />
-            </button>
+              {/* Sleek Profile & Quick Settings Dropdown */}
+              {menuOpen && (
+                <div className="surface-card absolute right-0 mt-2 w-64 origin-top-right p-2 shadow-2xl animate-fade-up">
+                  <div className="flex items-center gap-3 border-b border-slate-200/80 px-3 py-2.5 dark:border-slate-800">
+                    <UserAvatar
+                      src={profileAvatarUrl}
+                      name={profileDisplayName}
+                      size="md"
+                      online={true}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
+                        {profileDisplayName}
+                      </p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {isAdmin ? 'ผู้ดูแลระบบ (Admin)' : 'สมาชิก My Routine'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-1.5 space-y-1">
+                    <Link
+                      href="/manage?tab=settings"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <Settings className="h-4 w-4 text-indigo-500" />
+                      <span>รูปโปรไฟล์ & แจ้งเตือน</span>
+                    </Link>
+
+                    <Link
+                      href="/community"
+                      onClick={() => setMenuOpen(false)}
+                      className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <MessageSquareWarning className="h-4 w-4 text-sky-500" />
+                        <span>สถานะเว็บ & แจ้งปัญหา</span>
+                      </span>
+                      {onlineCount !== null && (
+                        <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-300">
+                          {onlineCount} ออนไลน์
+                        </span>
+                      )}
+                    </Link>
+
+                    {isAdmin && (
+                      <Link
+                        href="/admin"
+                        onClick={() => setMenuOpen(false)}
+                        className="flex items-center gap-2.5 rounded-xl bg-rose-500/10 px-3 py-2.5 text-sm font-bold text-rose-600 transition hover:bg-rose-500/20 dark:text-rose-300"
+                      >
+                        <ShieldAlert className="h-4 w-4" />
+                        <span>ศูนย์ควบคุมแอดมิน (Admin)</span>
+                      </Link>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-rose-600 transition hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                    >
+                      <LogOut className="h-4 w-4" />
+                      <span>ออกจากระบบ</span>
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
       {/* Local Preview Banner */}
       {isPreviewMode && (
-        <div className="border-b border-amber-500/30 bg-amber-500/15 px-4 py-2 text-center text-xs font-semibold text-amber-800 dark:text-amber-200">
-          โหมดทดลองดูหน้าเว็บ (Local Preview — บันทึกลงเบราว์เซอร์เครื่องนี้) • เชื่อมต่อ Supabase เพื่อซิงก์ข้ามเครื่องและรับแจ้งเตือนจริง
+        <div className="border-b border-amber-500/30 bg-amber-500/15 px-3 py-2 text-center text-[11px] font-semibold leading-snug text-amber-800 dark:text-amber-200 sm:text-xs">
+          โหมดทดลองดูหน้าเว็บ (Local Preview — บันทึกลงเบราว์เซอร์เครื่องนี้) • เชื่อม Supabase เพื่อซิงก์จริง
         </div>
       )}
 
       {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 md:pt-7">{children}</main>
+      <main className="mx-auto max-w-6xl px-3 pt-4 sm:px-6 sm:pt-6">{children}</main>
 
-      {/* Mobile Bottom Navigation Bar — Cute Icons + Clear Short Labels (Zero Confusion!) */}
+      {/* Mobile Bottom Navigation Bar — Clean 4-Tab Bar with Cute Icons + Clear Labels */}
       <nav className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-slate-200/85 bg-white/95 backdrop-blur-xl dark:border-slate-800/90 dark:bg-[#090e1c]/95 md:hidden">
         <div className="mx-auto grid max-w-lg grid-cols-4 gap-1 px-2 pt-1.5">
           {NAV_ITEMS.map((item) => {
@@ -237,7 +338,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex min-h-[58px] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-all active:scale-95 ${
+                className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-2xl px-1 transition-all active:scale-95 ${
                   active
                     ? 'bg-indigo-600 text-white shadow-glow'
                     : item.accent
@@ -246,7 +347,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 }`}
               >
                 <Icon className={`h-5 w-5 ${active ? 'stroke-[2.5]' : ''}`} />
-                <span className="text-[11px] font-bold leading-none">{item.label}</span>
+                <span className="truncate text-[11px] font-bold leading-none">{item.label}</span>
               </Link>
             );
           })}

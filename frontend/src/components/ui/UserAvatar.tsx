@@ -27,6 +27,16 @@ const DOT_MAP = {
   xl: 'h-4 w-4',
 };
 
+function getThaiSafeInitial(name: string): string {
+  const clean = (name || 'U').trim();
+  if (!clean) return 'U';
+  // Thai leading vowels (เ แ โ ใ ไ) look broken alone — pair with following consonant
+  if (/^[เแโใไ]/.test(clean) && clean.length >= 2) {
+    return clean.slice(0, 2);
+  }
+  return clean.slice(0, 1).toUpperCase();
+}
+
 export function UserAvatar({
   src,
   name,
@@ -35,7 +45,7 @@ export function UserAvatar({
   banned = false,
   className = '',
 }: UserAvatarProps) {
-  const initial = (name || 'U').trim().slice(0, 1).toUpperCase();
+  const initial = getThaiSafeInitial(name);
 
   return (
     <div className={`relative inline-flex shrink-0 ${className}`}>

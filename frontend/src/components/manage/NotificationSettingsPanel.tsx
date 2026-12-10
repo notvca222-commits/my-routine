@@ -489,15 +489,15 @@ export function NotificationSettingsPanel() {
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
           {!pushSubscribed ? (
             <button
               type="button"
               disabled={pushBusy}
               onClick={handleEnablePush}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 text-sm font-bold text-white shadow-glow transition hover:bg-indigo-500 disabled:opacity-50 sm:flex-none"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white shadow-glow transition hover:bg-indigo-500 disabled:opacity-50 sm:w-auto sm:px-5 sm:text-sm"
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-4 w-4 shrink-0" />
               <span>{pushBusy ? 'กำลังขอสิทธิ์...' : '1. เปิดอนุญาตแจ้งเตือนบนเครื่องนี้'}</span>
             </button>
           ) : (
@@ -505,9 +505,9 @@ export function NotificationSettingsPanel() {
               type="button"
               disabled={pushBusy}
               onClick={handleDisablePush}
-              className="flex h-12 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+              className="flex h-12 w-full items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 sm:w-auto sm:text-sm"
             >
-              <BellOff className="h-4 w-4" />
+              <BellOff className="h-4 w-4 shrink-0" />
               <span>ปิดบนเครื่องนี้</span>
             </button>
           )}
@@ -517,9 +517,9 @@ export function NotificationSettingsPanel() {
             type="button"
             disabled={pushBusy}
             onClick={handleTestPush}
-            className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 text-sm font-bold text-white shadow-glow-emerald transition hover:brightness-110 disabled:opacity-50 sm:flex-none"
+            className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-4 text-xs font-bold text-white shadow-glow-emerald transition hover:brightness-110 disabled:opacity-50 sm:w-auto sm:px-5 sm:text-sm"
           >
-            <Send className="h-4 w-4" />
+            <Send className="h-4 w-4 shrink-0" />
             <span>{pushBusy ? 'กำลังส่ง...' : '2. ทดสอบเด้งแจ้งเตือนเครื่องนี้ทันที'}</span>
           </button>
         </div>

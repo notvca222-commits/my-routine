@@ -123,13 +123,14 @@ export default function WeeklyPage() {
                   />
                 </div>
 
-                <span className="text-sm font-bold sm:text-base">{d.short}</span>
+                <span className="text-xs font-bold sm:text-base">{d.short}</span>
                 <span
-                  className={`mt-0.5 text-[11px] font-semibold ${
+                  className={`mt-0.5 text-[10px] font-semibold sm:text-[11px] ${
                     isSelected ? 'text-indigo-100' : 'text-slate-400'
                   }`}
                 >
-                  {count} รายการ
+                  <span className="sm:hidden">{count}</span>
+                  <span className="hidden sm:inline">{count} รายการ</span>
                 </span>
               </button>
             );

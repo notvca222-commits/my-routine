@@ -237,8 +237,8 @@ export default function HistoryPage() {
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Globe className="h-4 w-4 text-slate-400" />
+          <div className="flex min-w-0 items-center gap-2">
+            <Globe className="h-4 w-4 shrink-0 text-slate-400" />
             <select
               aria-label="เปลี่ยน Time Zone ของประวัติ"
               value={timezone}
@@ -249,7 +249,7 @@ export default function HistoryPage() {
                   type: 'info',
                 });
               }}
-              className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:flex-none"
+              className="h-11 w-full min-w-0 max-w-full flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 outline-none focus:border-emerald-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 sm:w-auto sm:flex-none sm:text-sm"
             >
               {TIMEZONE_OPTIONS.map((opt) => (
                 <option key={opt.value} value={opt.value}>
@@ -261,35 +261,35 @@ export default function HistoryPage() {
         </div>
 
         {/* Monthly Overview Stats */}
-        <div className="grid grid-cols-3 gap-3">
-          <div className="surface-card p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-indigo-500">
-              <CalendarCheck2 className="h-4 w-4" />
-              <span>วันที่บันทึกเดือนนี้</span>
+        <div className="grid grid-cols-3 gap-2 sm:gap-3">
+          <div className="surface-card p-3 sm:p-4">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-indigo-500 sm:text-xs">
+              <CalendarCheck2 className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate">บันทึกเดือนนี้</span>
             </p>
-            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white sm:text-2xl">
               {overview?.stats.activeDaysInMonth ?? 0}{' '}
-              <span className="font-sans text-xs font-medium text-slate-500">วัน</span>
+              <span className="font-sans text-[11px] font-medium text-slate-500 sm:text-xs">วัน</span>
             </p>
           </div>
-          <div className="surface-card p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-emerald-500">
-              <Clock className="h-4 w-4" />
-              <span>ชั่วโมงที่กรอกเดือนนี้</span>
+          <div className="surface-card p-3 sm:p-4">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-emerald-500 sm:text-xs">
+              <Clock className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate">กรอกเดือนนี้</span>
             </p>
-            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white sm:text-2xl">
               {overview?.stats.totalHoursInMonth ?? 0}{' '}
-              <span className="font-sans text-xs font-medium text-slate-500">ชม.</span>
+              <span className="font-sans text-[11px] font-medium text-slate-500 sm:text-xs">ชม.</span>
             </p>
           </div>
-          <div className="surface-card p-4">
-            <p className="flex items-center gap-1.5 text-xs font-semibold text-violet-500">
-              <Sparkles className="h-4 w-4" />
-              <span>สะสมทั้งหมด (โซนนี้)</span>
+          <div className="surface-card p-3 sm:p-4">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-violet-500 sm:text-xs">
+              <Sparkles className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span className="truncate">สะสมทั้งหมด</span>
             </p>
-            <p className="mt-1 font-mono text-2xl font-bold tabular-nums text-slate-900 dark:text-white">
+            <p className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-900 dark:text-white sm:text-2xl">
               {overview?.stats.totalHoursAllTime ?? 0}{' '}
-              <span className="font-sans text-xs font-medium text-slate-500">ชม.</span>
+              <span className="font-sans text-[11px] font-medium text-slate-500 sm:text-xs">ชม.</span>
             </p>
           </div>
         </div>
@@ -336,7 +336,7 @@ export default function HistoryPage() {
                   key={yr}
                   type="button"
                   onClick={() => handleSelectYear(yr)}
-                  className={`flex h-14 min-w-[140px] flex-1 items-center justify-center gap-2 rounded-2xl px-5 text-lg font-bold transition-all active:scale-95 sm:flex-none ${
+                  className={`flex h-12 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-2xl px-3 text-base font-bold transition-all active:scale-95 sm:h-14 sm:min-w-[140px] sm:flex-none sm:px-5 sm:text-lg ${
                     active
                       ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-glow'
                       : 'border border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-400 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-200'
@@ -526,24 +526,24 @@ export default function HistoryPage() {
           <button
             type="button"
             onClick={() => setShowAll24Hours(false)}
-            className={`h-11 rounded-xl text-sm font-bold transition ${
+            className={`h-11 rounded-xl px-2 text-xs font-bold transition sm:text-sm ${
               !showAll24Hours
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
             }`}
           >
-            เฉพาะชั่วโมงที่บันทึก ({dayData?.summary.filledCount ?? 0} ชม.)
+            ที่บันทึก ({dayData?.summary.filledCount ?? 0} ชม.)
           </button>
           <button
             type="button"
             onClick={() => setShowAll24Hours(true)}
-            className={`h-11 rounded-xl text-sm font-bold transition ${
+            className={`h-11 rounded-xl px-2 text-xs font-bold transition sm:text-sm ${
               showAll24Hours
                 ? 'bg-indigo-600 text-white shadow-sm'
                 : 'border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300'
             }`}
           >
-            ดูครบ 00:00 – 24:00 (กรอกย้อนหลัง)
+            ครบ 00:00–24:00
           </button>
         </div>
 
