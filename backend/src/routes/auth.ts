@@ -44,11 +44,34 @@ function getClientIp(req: { headers: Record<string, unknown>; ip?: string }): st
   return req.ip || null;
 }
 
+function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    if (trimmed.includes('://') || trimmed.includes('invite=')) {
+      const normalized = trimmed.includes('://')
+        ? trimmed
+        : `https://local.invalid/${trimmed.replace(/^\/+/, '')}`;
+      const url = new URL(normalized);
+      const fromParam = url.searchParams.get('invite');
+      if (fromParam) return fromParam.trim();
+    }
+  } catch {
+    // fallback to raw match below
+  }
+  const match = trimmed.match(/[?&]invite=([^&\s#]+)/i);
+  if (match && match[1]) {
+    return decodeURIComponent(match[1]).trim();
+  }
+  return trimmed;
+}
+
 router.post('/check-invite', (req, res, next) => {
   try {
     const { inviteCode } = checkInviteSchema.parse(req.body ?? {});
     const required = isInviteGateEnabled();
-    const valid = !required || safeTimingCompare(inviteCode.trim(), env.INVITE_CODE.trim());
+    const extracted = extractInviteCode(inviteCode);
+    const valid = !required || safeTimingCompare(extracted, env.INVITE_CODE.trim());
 
     res.json({
       inviteRequired: required,
@@ -114,7 +137,7 @@ router.post('/register', async (req, res, next) => {
     const signupIp = getClientIp(req);
 
     if (isInviteGateEnabled()) {
-      const provided = body.inviteCode.trim();
+      const provided = extractInviteCode(body.inviteCode);
       if (!provided || !safeTimingCompare(provided, env.INVITE_CODE.trim())) {
         throw new AppError(
           403,

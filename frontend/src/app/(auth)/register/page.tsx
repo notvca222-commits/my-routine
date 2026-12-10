@@ -19,6 +19,28 @@ import { useToast } from '@/context/ToastContext';
 import { apiFetch, ApiError } from '@/lib/api';
 import { getSupabaseClient, isSupabaseConfigured } from '@/lib/supabase';
 
+function extractInviteCode(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  try {
+    if (trimmed.includes('://') || trimmed.includes('invite=')) {
+      const normalized = trimmed.includes('://')
+        ? trimmed
+        : `https://local.invalid/${trimmed.replace(/^\/+/, '')}`;
+      const url = new URL(normalized);
+      const fromParam = url.searchParams.get('invite');
+      if (fromParam) return fromParam.trim();
+    }
+  } catch {
+    // fallback below
+  }
+  const match = trimmed.match(/[?&]invite=([^&\s#]+)/i);
+  if (match && match[1]) {
+    return decodeURIComponent(match[1]).trim();
+  }
+  return trimmed;
+}
+
 function RegisterFormContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -36,6 +58,7 @@ function RegisterFormContent() {
   const [inviteCode, setInviteCode] = useState(initialInvite);
   const [inviteRequired, setInviteRequired] = useState<boolean>(true);
   const [inviteStatus, setInviteStatus] = useState<'checking' | 'valid' | 'invalid'>('checking');
+  const [inviteError, setInviteError] = useState('');
   const [manualUnlockOpen, setManualUnlockOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -46,7 +69,12 @@ function RegisterFormContent() {
     }
   }, [loading, user, router]);
 
-  const verifyInvite = async (codeToCheck: string) => {
+  const verifyInvite = async (rawInput: string, showErrorOnInvalid = false) => {
+    const codeToCheck = extractInviteCode(rawInput);
+    if (codeToCheck && codeToCheck !== inviteCode) {
+      setInviteCode(codeToCheck);
+    }
+    setInviteError('');
     setInviteStatus('checking');
     try {
       const res = await apiFetch<{ inviteRequired: boolean; valid: boolean }>(
@@ -58,7 +86,15 @@ function RegisterFormContent() {
         }
       );
       setInviteRequired(res.inviteRequired);
-      setInviteStatus(!res.inviteRequired || res.valid ? 'valid' : 'invalid');
+      const isValid = !res.inviteRequired || res.valid;
+      setInviteStatus(isValid ? 'valid' : 'invalid');
+      if (!isValid && showErrorOnInvalid) {
+        setInviteError(
+          codeToCheck
+            ? `รหัสหรือลิงก์เชิญไม่ถูกต้อง ("${codeToCheck}") กรุณาตรวจสอบกับเจ้าของเว็บอีกครั้ง`
+            : 'กรุณาวางลิงก์เชิญ หรือกรอกรหัสเชิญก่อนกดตรวจสอบ'
+        );
+      }
     } catch {
       // Fail closed when backend is unreachable if no invite code provided
       setInviteRequired(true);
@@ -67,7 +103,7 @@ function RegisterFormContent() {
   };
 
   useEffect(() => {
-    verifyInvite(initialInvite);
+    verifyInvite(initialInvite, false);
   }, [initialInvite]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -164,19 +200,33 @@ function RegisterFormContent() {
 
             {manualUnlockOpen ? (
               <div className="space-y-2.5 text-left">
+                {inviteError && (
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs font-semibold text-rose-500 dark:text-rose-300">
+                    {inviteError}
+                  </div>
+                )}
                 <input
                   type="text"
                   value={inviteCode}
-                  onChange={(e) => setInviteCode(e.target.value)}
-                  placeholder="วางรหัสเชิญที่ได้รับ"
+                  onChange={(e) => {
+                    setInviteCode(e.target.value);
+                    if (inviteError) setInviteError('');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      verifyInvite(inviteCode, true);
+                    }
+                  }}
+                  placeholder="วางลิงก์เชิญเต็ม หรือ รหัสเชิญ (เช่น mr-...)"
                   className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 font-mono text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
                 />
                 <button
                   type="button"
-                  onClick={() => verifyInvite(inviteCode.trim())}
+                  onClick={() => verifyInvite(inviteCode, true)}
                   className="h-11 w-full rounded-xl bg-indigo-600 text-sm font-bold text-white hover:bg-indigo-500"
                 >
-                  ตรวจสอบรหัสเชิญ
+                  ตรวจสอบลิงก์ / รหัสเชิญ
                 </button>
               </div>
             ) : (
