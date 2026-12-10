@@ -1,4 +1,10 @@
-import { NotificationChannel, NotificationStatus, NotificationType } from '@prisma/client';
+import {
+  LineAccessStatus,
+  NotificationChannel,
+  NotificationStatus,
+  NotificationType,
+  UserRole,
+} from '@prisma/client';
 import { env, isLineConfigured } from '../config/env';
 import { prisma } from '../config/prisma';
 import { getLocalDateInfo, THAI_DAY_NAMES, timeToMinutes } from '../utils/dateTime';
@@ -110,9 +116,13 @@ export async function runReminderCheck(now = new Date()): Promise<CronRunReport>
 
     const overrideByRoutine = new Map(todayOverrides.map((o) => [o.routineId, o]));
 
-    // 1. Optional LINE Morning Digest
+    const canUseLine =
+      user.role === UserRole.ADMIN || user.lineAccessStatus === LineAccessStatus.APPROVED;
+
+    // 1. Optional LINE Morning Digest (Admin or Admin-approved users only!)
     if (
       lineEnabledGlobally &&
+      canUseLine &&
       user.lineUserId &&
       user.lineMorningDigestEnabled &&
       todayRoutines.length > 0 &&
@@ -251,9 +261,10 @@ export async function runReminderCheck(now = new Date()): Promise<CronRunReport>
           }
         }
 
-        // 2b. LINE Push (Respects per-day override & standard fallback + monthly free quota cap)
+        // 2b. LINE Push (Strictly Admin or Admin-approved users + monthly free quota cap)
         if (
           lineEnabledGlobally &&
+          canUseLine &&
           user.lineUserId &&
           user.lineNotifyEnabled &&
           effectiveLineNotify &&

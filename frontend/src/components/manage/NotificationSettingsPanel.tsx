@@ -11,6 +11,7 @@ import {
   Eye,
   Globe,
   Link2,
+  Lock,
   MessageSquare,
   Send,
   Share2,
@@ -60,6 +61,7 @@ export function NotificationSettingsPanel() {
   const [lineMorningDigestEnabled, setLineMorningDigestEnabled] = useState(false);
   const [lineDigestTime, setLineDigestTime] = useState('07:00');
   const [manualLineId, setManualLineId] = useState('');
+  const [lineRequestReason, setLineRequestReason] = useState('');
   const [linkCode, setLinkCode] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
@@ -218,6 +220,29 @@ export function NotificationSettingsPanel() {
     }
   };
 
+  const handleRequestLineAccess = async () => {
+    setLineBusy(true);
+    try {
+      const res = await apiFetch<{ status: string; message: string }>(
+        '/api/profile/line-access-request',
+        {
+          method: 'POST',
+          body: JSON.stringify({ reason: lineRequestReason.trim() }),
+        }
+      );
+      setLineRequestReason('');
+      showToast({ message: res.message, type: 'success' });
+      await loadProfile();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ส่งคำขออนุญาตใช้ LINE ไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setLineBusy(false);
+    }
+  };
+
   const handleGenerateLineCode = async () => {
     setLineBusy(true);
     try {
@@ -306,14 +331,23 @@ export function NotificationSettingsPanel() {
     e.preventDefault();
     setSavingProfile(true);
     try {
+      const allowedLine =
+        profile?.user.role === 'ADMIN' ||
+        profile?.user.canUseLine === true ||
+        profile?.user.lineAccessStatus === 'APPROVED';
+
       await apiFetch('/api/profile', {
         method: 'PATCH',
         body: JSON.stringify({
           displayName: displayName.trim(),
           timezone,
-          lineNotifyEnabled,
-          lineMorningDigestEnabled,
-          lineDigestTime,
+          ...(allowedLine
+            ? {
+                lineNotifyEnabled,
+                lineMorningDigestEnabled,
+                lineDigestTime,
+              }
+            : {}),
         }),
       });
       updateProfileCache({ displayName: displayName.trim() });
@@ -343,6 +377,11 @@ export function NotificationSettingsPanel() {
   const lineQuotaPct = Math.min(100, Math.round((lineUsed / lineLimit) * 100));
   const isBlockedInsecure = diag !== null && !diag.isSecureContext;
   const permissionDenied = diag?.permission === 'denied';
+  const canUseLine =
+    profile?.user.role === 'ADMIN' ||
+    profile?.user.canUseLine === true ||
+    profile?.user.lineAccessStatus === 'APPROVED';
+  const lineAccessStatus = canUseLine ? 'APPROVED' : (profile?.user.lineAccessStatus ?? 'NONE');
 
   return (
     <div className="space-y-5">
@@ -413,11 +452,16 @@ export function NotificationSettingsPanel() {
               <Bell className="h-6 w-6" />
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                แจ้งเตือนบนเครื่องนี้
-              </h2>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                  แจ้งเตือนบนเครื่องนี้ (Chrome / มือถือ)
+                </h2>
+                <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  แนะนำ • ฟรีไม่จำกัด
+                </span>
+              </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                เชื่อมต่อแล้ว{' '}
+                แจ้งเตือนได้ไม่จำกัดจำนวนครั้ง • เชื่อมต่อแล้ว{' '}
                 <span className="font-bold text-indigo-500">
                   {profile?.notifications.pushDevicesCount ?? 0} อุปกรณ์
                 </span>
@@ -538,19 +582,31 @@ export function NotificationSettingsPanel() {
           </div>
           <span
             className={`rounded-xl px-3 py-1 text-xs font-bold ${
-              profile?.user.lineLinked
-                ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
-                : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+              !canUseLine
+                ? lineAccessStatus === 'PENDING'
+                  ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                  : 'bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400'
+                : profile?.user.lineLinked
+                  ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                  : 'bg-indigo-500/15 text-indigo-600 dark:text-indigo-300'
             }`}
           >
-            {profile?.user.lineLinked ? 'เชื่อมต่อ LINE แล้ว' : 'รอใส่คีย์ LINE OA'}
+            {!canUseLine
+              ? lineAccessStatus === 'PENDING'
+                ? 'รอแอดมินอนุมัติ'
+                : 'ต้องขออนุมัติแอดมิน'
+              : profile?.user.lineLinked
+                ? 'เชื่อมต่อ LINE แล้ว'
+                : profile?.user.role === 'ADMIN'
+                  ? 'สิทธิ์แอดมิน (ใช้ได้ทันที)'
+                  : 'ได้รับอนุมัติแล้ว'}
           </span>
         </div>
 
         {/* Monthly Quota Bar */}
         <div className="mt-4 rounded-2xl bg-slate-100/80 p-3.5 dark:bg-slate-950/60">
           <div className="mb-1.5 flex items-center justify-between text-xs font-semibold">
-            <span className="text-slate-600 dark:text-slate-300">โควตา LINE Push เดือนนี้</span>
+            <span className="text-slate-600 dark:text-slate-300">โควตา LINE Push รวมทั้งเว็บเดือนนี้</span>
             <span className="font-mono tabular-nums text-slate-900 dark:text-white">
               {lineUsed} / {lineLimit} ข้อความ
             </span>
@@ -565,7 +621,51 @@ export function NotificationSettingsPanel() {
           </div>
         </div>
 
-        {!profile?.user.lineLinked ? (
+        {!canUseLine ? (
+          <div className="mt-4 space-y-3 rounded-2xl border border-amber-500/30 bg-amber-500/8 p-4">
+            <div className="flex items-start gap-2.5">
+              <Lock className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-300" />
+              <div className="space-y-1 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+                <p className="font-bold text-slate-900 dark:text-white">
+                  {lineAccessStatus === 'PENDING'
+                    ? 'ส่งคำขออนุญาตใช้แจ้งเตือน LINE แล้ว กำลังรอแอดมินตรวจสอบ'
+                    : lineAccessStatus === 'REJECTED'
+                      ? 'คำขอใช้แจ้งเตือน LINE ยังไม่ได้รับอนุมัติ'
+                      : 'แจ้งเตือนผ่าน LINE สงวนสิทธิ์เฉพาะผู้ที่แอดมินอนุมัติ'}
+                </p>
+                <p className="text-slate-600 dark:text-slate-400">
+                  เนื่องจากโควตา LINE ฟรีมีจำกัด 300 ข้อความ/เดือน แนะนำให้เปิด{' '}
+                  <strong className="text-emerald-700 dark:text-emerald-300">
+                    แจ้งเตือนบนเครื่องนี้ (Chrome / มือถือ)
+                  </strong>{' '}
+                  ด้านบนแทนเพราะแจ้งเตือนได้ฟรีไม่จำกัดครับ
+                </p>
+              </div>
+            </div>
+
+            {lineAccessStatus !== 'PENDING' && (
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <input
+                  type="text"
+                  maxLength={200}
+                  value={lineRequestReason}
+                  onChange={(e) => setLineRequestReason(e.target.value)}
+                  placeholder="ระบุเหตุผลสั้นๆ ที่ต้องการใช้แจ้งเตือนผ่าน LINE (ไม่บังคับ)"
+                  className="h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3.5 text-xs text-slate-900 outline-none focus:border-amber-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+                />
+                <button
+                  type="button"
+                  disabled={lineBusy}
+                  onClick={handleRequestLineAccess}
+                  className="flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-amber-500 px-4 text-xs font-bold text-slate-950 shadow-sm transition hover:brightness-105 disabled:opacity-60"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>{lineBusy ? 'กำลังส่งคำขอ...' : 'ขออนุญาตใช้ LINE'}</span>
+                </button>
+              </div>
+            )}
+          </div>
+        ) : !profile?.user.lineLinked ? (
           <div className="mt-4 space-y-3">
             <div className="flex flex-wrap gap-2.5">
               <button
@@ -799,49 +899,51 @@ export function NotificationSettingsPanel() {
           </div>
         </div>
 
-        <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
-          <label className="flex cursor-pointer items-center justify-between gap-3">
-            <div>
-              <p className="text-sm font-bold text-slate-900 dark:text-white">
-                รับแจ้งเตือนรายกิจกรรมเข้า LINE
-              </p>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                ส่งเฉพาะกิจกรรมที่คุณเปิดสวิตช์ &ldquo;ส่งเข้า LINE ด้วย&rdquo;
-              </p>
-            </div>
-            <input
-              type="checkbox"
-              checked={lineNotifyEnabled}
-              onChange={(e) => setLineNotifyEnabled(e.target.checked)}
-              className="h-5 w-5 accent-emerald-600"
-            />
-          </label>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-slate-800">
-            <label className="flex cursor-pointer items-center gap-3">
-              <input
-                type="checkbox"
-                checked={lineMorningDigestEnabled}
-                onChange={(e) => setLineMorningDigestEnabled(e.target.checked)}
-                className="h-5 w-5 accent-emerald-600"
-              />
+        {canUseLine && (
+          <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/40">
+            <label className="flex cursor-pointer items-center justify-between gap-3">
               <div>
                 <p className="text-sm font-bold text-slate-900 dark:text-white">
-                  ส่งสรุปตารางตอนเช้าทาง LINE วันละ 1 ครั้ง
+                  รับแจ้งเตือนรายกิจกรรมเข้า LINE
                 </p>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  ประหยัดโควตาสุดๆ ใช้แค่ ~30 ข้อความ/เดือน
+                  ส่งเฉพาะกิจกรรมที่คุณเปิดสวิตช์ &ldquo;ส่งเข้า LINE ด้วย&rdquo;
                 </p>
               </div>
+              <input
+                type="checkbox"
+                checked={lineNotifyEnabled}
+                onChange={(e) => setLineNotifyEnabled(e.target.checked)}
+                className="h-5 w-5 accent-emerald-600"
+              />
             </label>
-            <input
-              type="time"
-              value={lineDigestTime}
-              onChange={(e) => setLineDigestTime(e.target.value)}
-              className="h-10 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
-            />
+
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200/80 pt-3 dark:border-slate-800">
+              <label className="flex cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={lineMorningDigestEnabled}
+                  onChange={(e) => setLineMorningDigestEnabled(e.target.checked)}
+                  className="h-5 w-5 accent-emerald-600"
+                />
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">
+                    ส่งสรุปตารางตอนเช้าทาง LINE วันละ 1 ครั้ง
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    ประหยัดโควตาสุดๆ ใช้แค่ ~30 ข้อความ/เดือน
+                  </p>
+                </div>
+              </label>
+              <input
+                type="time"
+                value={lineDigestTime}
+                onChange={(e) => setLineDigestTime(e.target.value)}
+                className="h-10 rounded-xl border border-slate-200 bg-white px-3 font-mono text-sm text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <button
           type="submit"

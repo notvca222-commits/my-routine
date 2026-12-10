@@ -44,7 +44,7 @@ import {
 } from '@/lib/types';
 
 type AdminTab = 'tickets' | 'unauthorized' | 'signups' | 'accounts';
-type StatusFilter = 'all' | 'online' | 'active' | 'disabled';
+type StatusFilter = 'all' | 'online' | 'active' | 'disabled' | 'line_pending';
 type AttemptFilter = 'all' | 'PENDING' | 'BLOCKED' | 'APPROVED' | 'LINKS';
 
 function parseDeviceLabel(ua: string | null): string {
@@ -220,6 +220,28 @@ export default function AdminPage() {
     }
   };
 
+  const handleLineAccessDecision = async (
+    target: AdminUserRecord,
+    decision: 'APPROVE' | 'REJECT' | 'REVOKE'
+  ) => {
+    setBusyId(target.id);
+    try {
+      const res = await apiFetch<{ message: string }>(`/api/admin/users/${target.id}/line-access`, {
+        method: 'PATCH',
+        body: JSON.stringify({ decision }),
+      });
+      showToast({ message: res.message, type: decision === 'APPROVE' ? 'success' : 'info' });
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ปรับสิทธิ์แจ้งเตือน LINE ไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   const handleToggleAccount = async (
     target: AdminUserRecord,
     nextActive: boolean,
@@ -350,6 +372,7 @@ export default function AdminPage() {
       if (statusFilter === 'online' && !u.isOnline) return false;
       if (statusFilter === 'active' && !u.isActive) return false;
       if (statusFilter === 'disabled' && u.isActive) return false;
+      if (statusFilter === 'line_pending' && u.lineAccessStatus !== 'PENDING') return false;
       if (!q) return true;
       return (
         u.displayName.toLowerCase().includes(q) ||
@@ -981,6 +1004,10 @@ export default function AdminPage() {
                 [
                   { id: 'all', label: 'ทั้งหมด' },
                   { id: 'online', label: 'ออนไลน์ตอนนี้' },
+                  {
+                    id: 'line_pending',
+                    label: `ขอใช้ LINE (${usersData?.stats.pendingLineRequests ?? 0})`,
+                  },
                   { id: 'active', label: 'ใช้งานอยู่' },
                   { id: 'disabled', label: 'โดนแบน' },
                 ] as const
@@ -1060,6 +1087,16 @@ export default function AdminPage() {
                               ถูกระงับบัญชี
                             </span>
                           )}
+                          {!isTargetAdmin && u.isActive && u.lineAccessStatus === 'PENDING' && (
+                            <span className="rounded-lg bg-amber-500/15 px-2 py-0.5 text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                              ขอใช้แจ้งเตือน LINE
+                            </span>
+                          )}
+                          {!isTargetAdmin && u.isActive && u.lineAccessStatus === 'APPROVED' && (
+                            <span className="rounded-lg bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                              อนุมัติ LINE แล้ว
+                            </span>
+                          )}
                         </div>
 
                         <div className="grid gap-1.5 text-xs text-slate-600 dark:text-slate-300 sm:grid-cols-2">
@@ -1101,6 +1138,12 @@ export default function AdminPage() {
                           </div>
                         )}
 
+                        {!isTargetAdmin && u.isActive && u.lineAccessStatus === 'PENDING' && u.lineAccessReason && (
+                          <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
+                            <strong>คำขอใช้แจ้งเตือน LINE:</strong> {u.lineAccessReason}
+                          </p>
+                        )}
+
                         {!u.isActive && u.disabledReason && (
                           <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">
                             เหตุผลที่ระงับ: {u.disabledReason}
@@ -1115,6 +1158,49 @@ export default function AdminPage() {
                           </span>
                         ) : (
                           <>
+                            {u.isActive && u.lineAccessStatus === 'PENDING' && (
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleLineAccessDecision(u, 'APPROVE')}
+                                  className="flex h-10 flex-1 items-center justify-center gap-1 rounded-xl bg-emerald-600 px-3 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>อนุมัติ LINE</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleLineAccessDecision(u, 'REJECT')}
+                                  className="flex h-10 items-center justify-center rounded-xl border border-slate-200 px-2.5 text-xs font-bold text-slate-600 hover:border-rose-400 hover:text-rose-600 dark:border-slate-700 dark:text-slate-300"
+                                >
+                                  ปฏิเสธ
+                                </button>
+                              </div>
+                            )}
+                            {u.isActive && u.lineAccessStatus === 'APPROVED' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleLineAccessDecision(u, 'REVOKE')}
+                                className="flex h-9 items-center justify-center gap-1 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-bold text-amber-700 hover:bg-amber-500/20 dark:text-amber-300"
+                              >
+                                <XCircle className="h-3.5 w-3.5" />
+                                <span>ยกเลิกสิทธิ์ LINE</span>
+                              </button>
+                            )}
+                            {u.isActive && (u.lineAccessStatus === 'NONE' || u.lineAccessStatus === 'REJECTED' || !u.lineAccessStatus) && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleLineAccessDecision(u, 'APPROVE')}
+                                className="flex h-9 items-center justify-center gap-1 rounded-xl border border-emerald-500/35 bg-emerald-500/10 px-3 text-xs font-bold text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300"
+                              >
+                                <Check className="h-3.5 w-3.5" />
+                                <span>เปิดสิทธิ์ LINE</span>
+                              </button>
+                            )}
                             {u.isActive ? (
                               <button
                                 type="button"

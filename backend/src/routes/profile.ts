@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { LineAccessStatus, UserRole } from '@prisma/client';
 import { z } from 'zod';
 import {
   env,
@@ -14,6 +15,14 @@ import { generateLinkCode, isValidTimezone } from '../utils/dateTime';
 
 const router = Router();
 router.use(requireAuth);
+
+const lineRequestSchema = z.object({
+  reason: z.string().trim().max(200).optional().default(''),
+});
+
+function hasLinePermission(user: { role: UserRole; lineAccessStatus: LineAccessStatus }): boolean {
+  return user.role === UserRole.ADMIN || user.lineAccessStatus === LineAccessStatus.APPROVED;
+}
 
 const timeRegex = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -58,6 +67,11 @@ router.get('/', async (req, res, next) => {
         lineUserIdMasked: user.lineUserId
           ? `${user.lineUserId.slice(0, 6)}••••${user.lineUserId.slice(-4)}`
           : null,
+        canUseLine: hasLinePermission(user),
+        lineAccessStatus:
+          user.role === UserRole.ADMIN ? LineAccessStatus.APPROVED : user.lineAccessStatus,
+        lineAccessReason: user.lineAccessReason,
+        lineAccessRequestedAt: user.lineAccessRequestedAt,
         lineNotifyEnabled: user.lineNotifyEnabled,
         lineMorningDigestEnabled: user.lineMorningDigestEnabled,
         lineDigestTime: user.lineDigestTime,
@@ -95,6 +109,18 @@ router.patch('/', async (req, res, next) => {
 
     if (body.timezone && !isValidTimezone(body.timezone)) {
       throw new AppError(400, 'Timezone ไม่ถูกต้อง');
+    }
+
+    const wantsEnableLine =
+      Boolean(body.lineUserId) ||
+      body.lineNotifyEnabled === true ||
+      body.lineMorningDigestEnabled === true;
+
+    if (wantsEnableLine && !hasLinePermission(user)) {
+      throw new AppError(
+        403,
+        'แจ้งเตือนผ่าน LINE ต้องได้รับอนุมัติจากแอดมินก่อน (แนะนำให้เปิดแจ้งเตือนผ่านเบราว์เซอร์แทน ฟรีไม่จำกัด)'
+      );
     }
 
     const updated = await prisma.user.update({
@@ -135,9 +161,46 @@ router.patch('/', async (req, res, next) => {
   }
 });
 
+router.post('/line-access-request', async (req, res, next) => {
+  try {
+    const user = req.authUser!;
+    const { reason } = lineRequestSchema.parse(req.body ?? {});
+
+    if (hasLinePermission(user)) {
+      return res.json({
+        status: LineAccessStatus.APPROVED,
+        message: 'บัญชีของคุณได้รับสิทธิ์ใช้แจ้งเตือนผ่าน LINE เรียบร้อยแล้ว',
+      });
+    }
+
+    const updated = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        lineAccessStatus: LineAccessStatus.PENDING,
+        lineAccessReason: reason || 'ขอใช้แจ้งเตือนผ่าน LINE',
+        lineAccessRequestedAt: new Date(),
+      },
+    });
+
+    return res.json({
+      status: updated.lineAccessStatus,
+      message:
+        'ส่งคำขออนุญาตใช้แจ้งเตือน LINE ถึงแอดมินแล้ว ระหว่างรอแนะนำเปิดแจ้งเตือนผ่าน Chrome/เบราว์เซอร์ก่อนได้เลย (ฟรีไม่จำกัด)',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.post('/line-link-code', async (req, res, next) => {
   try {
     const user = req.authUser!;
+    if (!hasLinePermission(user)) {
+      throw new AppError(
+        403,
+        'การเชื่อมต่อ LINE สงวนสิทธิ์เฉพาะผู้ที่แอดมินอนุมัติแล้ว กรุณากดขออนุญาตก่อน หรือใช้แจ้งเตือนผ่าน Chrome/เบราว์เซอร์ (ฟรีไม่จำกัด)'
+      );
+    }
     const code = generateLinkCode();
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
 

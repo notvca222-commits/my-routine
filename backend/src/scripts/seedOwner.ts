@@ -1,5 +1,5 @@
 import dotenv from 'dotenv';
-import { UserRole } from '@prisma/client';
+import { LineAccessStatus, UserRole } from '@prisma/client';
 import { prisma } from '../config/prisma';
 import { getSupabaseAdmin } from '../config/supabase';
 
@@ -67,6 +67,7 @@ async function provisionAccount(params: {
       isActive: true,
       disabledAt: null,
       disabledReason: null,
+      ...(params.role === UserRole.ADMIN ? { lineAccessStatus: LineAccessStatus.APPROVED } : {}),
     },
     create: {
       id: authUser.id,
@@ -77,6 +78,8 @@ async function provisionAccount(params: {
       registerReason: params.registerReason,
       role: params.role,
       isActive: true,
+      lineAccessStatus:
+        params.role === UserRole.ADMIN ? LineAccessStatus.APPROVED : LineAccessStatus.NONE,
       timezone: 'Asia/Bangkok',
     },
   });

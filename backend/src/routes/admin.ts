@@ -1,6 +1,12 @@
 import crypto from 'crypto';
 import { Router } from 'express';
-import { AccessAttemptStatus, AdminActionType, TicketStatus, UserRole } from '@prisma/client';
+import {
+  AccessAttemptStatus,
+  AdminActionType,
+  LineAccessStatus,
+  TicketStatus,
+  UserRole,
+} from '@prisma/client';
 import { z } from 'zod';
 import { prisma } from '../config/prisma';
 import { getSupabaseAdmin } from '../config/supabase';
@@ -33,6 +39,10 @@ const createInviteLinkSchema = z.object({
   label: z.string().trim().max(80).optional().default(''),
 });
 
+const lineAccessDecisionSchema = z.object({
+  decision: z.enum(['APPROVE', 'REJECT', 'REVOKE']),
+});
+
 router.get('/users', async (_req, res, next) => {
   try {
     const now = new Date();
@@ -59,6 +69,9 @@ router.get('/users', async (_req, res, next) => {
           lastSeenAt: true,
           timezone: true,
           lineUserId: true,
+          lineAccessStatus: true,
+          lineAccessReason: true,
+          lineAccessRequestedAt: true,
           createdAt: true,
           _count: {
             select: {
@@ -94,6 +107,10 @@ router.get('/users', async (_req, res, next) => {
         signupUserAgent: u.signupUserAgent,
         timezone: u.timezone,
         lineLinked: Boolean(u.lineUserId),
+        lineAccessStatus:
+          u.role === UserRole.ADMIN ? LineAccessStatus.APPROVED : u.lineAccessStatus,
+        lineAccessReason: u.lineAccessReason,
+        lineAccessRequestedAt: u.lineAccessRequestedAt,
         createdAt: u.createdAt,
         counts: u._count,
       };
@@ -106,6 +123,9 @@ router.get('/users', async (_req, res, next) => {
       disabled: mappedUsers.filter((u) => !u.isActive).length,
       recent7d: mappedUsers.filter((u) => u.createdAt >= sevenDaysAgo).length,
       openTickets: openTicketsCount,
+      pendingLineRequests: mappedUsers.filter(
+        (u) => u.role !== UserRole.ADMIN && u.lineAccessStatus === LineAccessStatus.PENDING
+      ).length,
     };
 
     res.json({
@@ -178,6 +198,9 @@ router.patch('/users/:id/status', async (req, res, next) => {
             lineLinkCodeExpiresAt: null,
             lineNotifyEnabled: false,
             lineMorningDigestEnabled: false,
+            lineAccessStatus: LineAccessStatus.NONE,
+            lineAccessReason: null,
+            lineAccessRequestedAt: null,
           },
         }),
       ]);
@@ -234,6 +257,81 @@ router.patch('/users/:id/status', async (req, res, next) => {
         isActive: updated.isActive,
         disabledAt: updated.disabledAt,
         disabledReason: updated.disabledReason,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Approve / Reject / Revoke LINE Notification Access (Protects 300 msg/mo free quota)
+router.patch('/users/:id/line-access', async (req, res, next) => {
+  try {
+    const admin = req.authUser!;
+    const id = z.string().uuid('รหัสผู้ใช้ไม่ถูกต้อง').parse(req.params.id);
+    const { decision } = lineAccessDecisionSchema.parse(req.body ?? {});
+
+    const target = await prisma.user.findUnique({ where: { id } });
+    if (!target) {
+      throw new AppError(404, 'ไม่พบผู้ใช้ที่ต้องการจัดการ');
+    }
+    if (target.role === UserRole.ADMIN) {
+      throw new AppError(400, 'บัญชีแอดมินมีสิทธิ์ใช้แจ้งเตือน LINE อัตโนมัติอยู่แล้ว');
+    }
+
+    const nextStatus =
+      decision === 'APPROVE'
+        ? LineAccessStatus.APPROVED
+        : decision === 'REJECT'
+          ? LineAccessStatus.REJECTED
+          : LineAccessStatus.NONE;
+
+    const updated = await prisma.user.update({
+      where: { id },
+      data: {
+        lineAccessStatus: nextStatus,
+        ...(decision !== 'APPROVE'
+          ? {
+              lineNotifyEnabled: false,
+              lineMorningDigestEnabled: false,
+              lineLinkCode: null,
+              lineLinkCodeExpiresAt: null,
+            }
+          : {}),
+      },
+    });
+
+    await prisma.adminActionLog
+      .create({
+        data: {
+          adminId: admin.id,
+          adminName: admin.displayName,
+          actionType:
+            decision === 'APPROVE'
+              ? AdminActionType.APPROVE_ACCESS
+              : AdminActionType.SECURITY_BLOCK,
+          targetDisplayName: target.displayName,
+          summary:
+            decision === 'APPROVE'
+              ? `อนุมัติสิทธิ์แจ้งเตือนผ่าน LINE ให้ "${target.displayName}"`
+              : decision === 'REJECT'
+                ? `ไม่อนุมัติคำขอแจ้งเตือน LINE ของ "${target.displayName}"`
+                : `ยกเลิกสิทธิ์แจ้งเตือน LINE ของ "${target.displayName}"`,
+          detail: target.lineAccessReason || null,
+        },
+      })
+      .catch(() => undefined);
+
+    res.json({
+      message:
+        decision === 'APPROVE'
+          ? `อนุมัติให้ "${updated.displayName}" ใช้แจ้งเตือนผ่าน LINE แล้ว`
+          : decision === 'REJECT'
+            ? `ปฏิเสธคำขอแจ้งเตือน LINE ของ "${updated.displayName}" แล้ว`
+            : `ยกเลิกสิทธิ์แจ้งเตือน LINE ของ "${updated.displayName}" แล้ว`,
+      user: {
+        id: updated.id,
+        lineAccessStatus: updated.lineAccessStatus,
       },
     });
   } catch (err) {

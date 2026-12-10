@@ -1,5 +1,12 @@
 import { Router } from 'express';
-import { LogStatus, NotificationChannel, NotificationStatus, NotificationType } from '@prisma/client';
+import {
+  LineAccessStatus,
+  LogStatus,
+  NotificationChannel,
+  NotificationStatus,
+  NotificationType,
+  UserRole,
+} from '@prisma/client';
 import { env, isLineConfigured } from '../config/env';
 import { prisma } from '../config/prisma';
 import { requireAuth } from '../middleware/auth';
@@ -18,6 +25,9 @@ const router = Router();
 router.post('/test', requireAuth, async (req, res, next) => {
   try {
     const user = req.authUser!;
+    if (user.role !== UserRole.ADMIN && user.lineAccessStatus !== LineAccessStatus.APPROVED) {
+      throw new AppError(403, 'บัญชีของคุณยังไม่ได้รับอนุมัติสิทธิ์ใช้แจ้งเตือนผ่าน LINE');
+    }
     if (!isLineConfigured()) {
       throw new AppError(503, 'เซิร์ฟเวอร์ยังไม่ได้ตั้งค่า LINE Messaging API');
     }
@@ -187,6 +197,8 @@ router.post('/webhook', async (req, res) => {
           if (
             !matchedUser ||
             !matchedUser.isActive ||
+            (matchedUser.role !== UserRole.ADMIN &&
+              matchedUser.lineAccessStatus !== LineAccessStatus.APPROVED) ||
             !matchedUser.lineLinkCodeExpiresAt ||
             matchedUser.lineLinkCodeExpiresAt < new Date()
           ) {

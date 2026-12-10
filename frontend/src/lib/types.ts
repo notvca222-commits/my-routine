@@ -11,6 +11,7 @@ export type AdminActionType =
   | 'APPROVE_ACCESS';
 
 export type AccessAttemptStatus = 'BLOCKED' | 'PENDING' | 'APPROVED' | 'REJECTED';
+export type LineAccessStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface Routine {
   id: string;
@@ -188,6 +189,10 @@ export interface ProfileResponse {
     timezone: string;
     lineLinked: boolean;
     lineUserIdMasked: string | null;
+    canUseLine?: boolean;
+    lineAccessStatus?: LineAccessStatus;
+    lineAccessReason?: string | null;
+    lineAccessRequestedAt?: string | null;
     lineNotifyEnabled: boolean;
     lineMorningDigestEnabled: boolean;
     lineDigestTime: string;
@@ -419,6 +424,9 @@ export interface AdminUserRecord {
   signupUserAgent: string | null;
   timezone: string;
   lineLinked: boolean;
+  lineAccessStatus?: LineAccessStatus;
+  lineAccessReason?: string | null;
+  lineAccessRequestedAt?: string | null;
   createdAt: string;
   counts: {
     routines: number;
@@ -435,6 +443,7 @@ export interface AdminUsersResponse {
     disabled: number;
     recent7d: number;
     openTickets: number;
+    pendingLineRequests?: number;
   };
   users: AdminUserRecord[];
 }

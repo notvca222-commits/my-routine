@@ -57,6 +57,13 @@ enum AccessAttemptStatus {
   REJECTED
 }
 
+enum LineAccessStatus {
+  NONE
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 model User {
   id                       String    @id @db.Uuid
   email                    String    @unique
@@ -74,12 +81,15 @@ model User {
   lastSeenAt               DateTime  @default(now()) // Updated via lightweight heartbeat for free-tier online status
   timezone                 String    @default("Asia/Bangkok")
   lineUserId               String?   @unique
-  lineNotifyEnabled        Boolean   @default(false)
-  lineMorningDigestEnabled Boolean   @default(false)
-  lineDigestTime           String    @default("07:00") // HH:mm in user's timezone
-  lineLinkCode             String?   @unique
+  lineNotifyEnabled        Boolean          @default(false)
+  lineMorningDigestEnabled Boolean          @default(false)
+  lineDigestTime           String           @default("07:00") // HH:mm in user's timezone
+  lineLinkCode             String?          @unique
   lineLinkCodeExpiresAt    DateTime?
-  createdAt                DateTime  @default(now())
+  lineAccessStatus         LineAccessStatus @default(NONE)
+  lineAccessReason         String?
+  lineAccessRequestedAt    DateTime?
+  createdAt                DateTime         @default(now())
   updatedAt                DateTime  @updatedAt
 
   routines          Routine[]

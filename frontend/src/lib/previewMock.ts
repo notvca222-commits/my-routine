@@ -982,6 +982,10 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
         timezone: state.timezone,
         lineLinked: false,
         lineUserIdMasked: null,
+        canUseLine: false,
+        lineAccessStatus: 'NONE',
+        lineAccessReason: null,
+        lineAccessRequestedAt: null,
         lineNotifyEnabled: state.lineNotifyEnabled,
         lineMorningDigestEnabled: state.lineMorningDigestEnabled,
         lineDigestTime: state.lineDigestTime,
@@ -1046,6 +1050,13 @@ export async function handlePreviewApi<T>(path: string, options: RequestInit = {
 
   if (pathname === '/api/push/test' && method === 'POST') {
     return { message: 'ส่งการแจ้งเตือนทดสอบไปยังเครื่องนี้เรียบร้อยแล้ว!' } as T;
+  }
+
+  if (pathname === '/api/profile/line-access-request' && method === 'POST') {
+    return {
+      status: 'PENDING',
+      message: 'ส่งคำขอใช้แจ้งเตือน LINE แล้ว (โหมดทดลอง)',
+    } as T;
   }
 
   if (pathname === '/api/profile/line-link-code' && method === 'POST') {
