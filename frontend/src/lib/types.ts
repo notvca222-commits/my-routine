@@ -549,6 +549,8 @@ export interface AdminAccessAttemptsResponse {
     pending: number;
     approved: number;
     rejected: number;
+    unusedLinks?: number;
+    usedLinks?: number;
   };
   attempts: AdminAccessAttemptItem[];
 }

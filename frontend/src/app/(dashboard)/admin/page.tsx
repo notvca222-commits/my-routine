@@ -45,7 +45,7 @@ import {
 
 type AdminTab = 'tickets' | 'unauthorized' | 'signups' | 'accounts';
 type StatusFilter = 'all' | 'online' | 'active' | 'disabled';
-type AttemptFilter = 'all' | 'PENDING' | 'BLOCKED' | 'APPROVED' | 'REJECTED';
+type AttemptFilter = 'all' | 'PENDING' | 'BLOCKED' | 'APPROVED' | 'LINKS';
 
 function parseDeviceLabel(ua: string | null): string {
   if (!ua) return 'ไม่ทราบอุปกรณ์';
@@ -102,6 +102,8 @@ export default function AdminPage() {
     };
   } | null>(null);
   const [cleaningDb, setCleaningDb] = useState(false);
+  const [inviteLabel, setInviteLabel] = useState('');
+  const [creatingInvite, setCreatingInvite] = useState(false);
   const [inviteShareUrl, setInviteShareUrl] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -137,12 +139,15 @@ export default function AdminPage() {
       setTicketsData(tRes);
       if (sRes) setStorageInfo(sRes);
       if (aRes) setAttemptsData(aRes);
-      if (pRes?.invite?.code && typeof window !== 'undefined') {
-        setInviteShareUrl(
-          `${window.location.origin}/register?invite=${encodeURIComponent(pRes.invite.code)}`
+      if (aRes && typeof window !== 'undefined') {
+        const latestUnused = aRes.attempts.find(
+          (a) => a.hitCount === 0 && a.status === 'APPROVED' && !a.usedAt && a.unlockToken
         );
-      } else if (pRes?.invite?.shareUrl) {
-        setInviteShareUrl(pRes.invite.shareUrl);
+        if (latestUnused?.unlockToken) {
+          setInviteShareUrl(
+            `${window.location.origin}/register?invite=${encodeURIComponent(latestUnused.unlockToken)}`
+          );
+        }
       }
       const drafts: Record<string, string> = {};
       for (const t of tRes.tickets) {
@@ -164,6 +169,37 @@ export default function AdminPage() {
       loadAll();
     }
   }, [authLoading, isAdmin, loadAll]);
+
+  const handleCreateSingleUseInvite = async () => {
+    setCreatingInvite(true);
+    try {
+      const res = await apiFetch<{ message: string; token: string }>('/api/admin/invite-links', {
+        method: 'POST',
+        body: JSON.stringify({ label: inviteLabel.trim() }),
+      });
+      const url =
+        typeof window !== 'undefined'
+          ? `${window.location.origin}/register?invite=${encodeURIComponent(res.token)}`
+          : res.token;
+      setInviteShareUrl(url);
+      setInviteLabel('');
+      await navigator.clipboard.writeText(url).catch(() => undefined);
+      setCopiedInvite(true);
+      window.setTimeout(() => setCopiedInvite(false), 2500);
+      showToast({
+        message: 'สร้างและคัดลอกลิงก์เชิญ (ใช้ได้ 1 ครั้ง) เรียบร้อยแล้ว!',
+        type: 'success',
+      });
+      await loadAll();
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'สร้างลิงก์เชิญไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
 
   const handleRunCleanup = async () => {
     setCleaningDb(true);
@@ -303,7 +339,8 @@ export default function AdminPage() {
   const filteredAttempts = useMemo(() => {
     if (!attemptsData) return [];
     if (attemptFilter === 'all') return attemptsData.attempts;
-    return attemptsData.attempts.filter((a) => a.status === attemptFilter);
+    if (attemptFilter === 'LINKS') return attemptsData.attempts.filter((a) => a.hitCount === 0);
+    return attemptsData.attempts.filter((a) => a.hitCount > 0 && a.status === attemptFilter);
   }, [attemptsData, attemptFilter]);
 
   const filteredUsers = useMemo(() => {
@@ -424,35 +461,57 @@ export default function AdminPage() {
           </button>
         </div>
 
-        {/* Private Invite Link Bar for Admin */}
-        {inviteShareUrl && (
-          <div className="mt-5 flex flex-col items-stretch gap-2 rounded-2xl border border-indigo-500/30 bg-indigo-500/8 p-3.5 text-left sm:flex-row sm:items-center">
-            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        {/* Single-Use Invite Link Generator for Admin (1 Link = 1 Signup) */}
+        <div className="mt-5 space-y-2.5 rounded-2xl border border-indigo-500/30 bg-indigo-500/8 p-3.5 text-left">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               <Link2 className="h-5 w-5 shrink-0 text-indigo-500" />
+              <input
+                type="text"
+                maxLength={80}
+                value={inviteLabel}
+                onChange={(e) => setInviteLabel(e.target.value)}
+                placeholder="ชื่อคนรับลิงก์ (ไม่บังคับ เช่น แม่, เพื่อนมิน)"
+                className="h-10 w-full rounded-xl border border-indigo-500/25 bg-white px-3 text-xs text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-white"
+              />
+            </div>
+            <button
+              type="button"
+              disabled={creatingInvite}
+              onClick={handleCreateSingleUseInvite}
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500 disabled:opacity-60"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>{creatingInvite ? 'กำลังสร้าง...' : 'สร้างลิงก์เชิญ (ใช้ได้ 1 ครั้ง)'}</span>
+            </button>
+          </div>
+
+          {inviteShareUrl && (
+            <div className="flex flex-col items-stretch gap-2 rounded-xl border border-indigo-500/20 bg-white/80 p-2.5 dark:border-slate-800 dark:bg-slate-950/60 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1">
-                <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                  ลิงก์เชิญถาวร (ใช้ได้ตลอด ไม่หมดอายุ)
+                <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300">
+                  ลิงก์เชิญล่าสุด (ใช้สมัครได้ 1 ครั้งแล้วหมดอายุทันที)
                 </p>
                 <p className="truncate font-mono text-xs text-slate-600 dark:text-slate-300">
                   {inviteShareUrl}
                 </p>
               </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await navigator.clipboard.writeText(inviteShareUrl).catch(() => undefined);
+                  setCopiedInvite(true);
+                  showToast({ message: 'คัดลอกลิงก์เชิญใช้ครั้งเดียวแล้ว!', type: 'success' });
+                  window.setTimeout(() => setCopiedInvite(false), 2000);
+                }}
+                className="flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-indigo-500/35 bg-indigo-500/10 px-3 text-xs font-bold text-indigo-700 hover:bg-indigo-500/20 dark:text-indigo-300"
+              >
+                {copiedInvite ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                <span>{copiedInvite ? 'คัดลอกแล้ว' : 'คัดลอก'}</span>
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={async () => {
-                await navigator.clipboard.writeText(inviteShareUrl).catch(() => undefined);
-                setCopiedInvite(true);
-                showToast({ message: 'คัดลอกลิงก์เชิญส่วนตัวแล้ว!', type: 'success' });
-                window.setTimeout(() => setCopiedInvite(false), 2000);
-              }}
-              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-4 text-xs font-bold text-white hover:bg-indigo-500"
-            >
-              {copiedInvite ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-              <span>{copiedInvite ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์เชิญ'}</span>
-            </button>
-          </div>
-        )}
+          )}
+        </div>
 
         {/* Supabase Free Tier 500MB Storage Monitor & 2-Year Retention Cleanup */}
         {storageInfo && (
@@ -702,9 +761,10 @@ export default function AdminPage() {
             <div className="flex flex-wrap gap-1.5">
               {(
                 [
-                  { id: 'all', label: `ทั้งหมด (${attemptsData?.stats.totalPeople ?? 0})` },
+                  { id: 'all', label: `ทั้งหมด (${attemptsData?.attempts.length ?? 0})` },
                   { id: 'PENDING', label: `ขออนุญาต (${attemptsData?.stats.pending ?? 0})` },
                   { id: 'BLOCKED', label: `โดนล็อก (${attemptsData?.stats.blocked ?? 0})` },
+                  { id: 'LINKS', label: `ลิงก์ 1 ครั้ง (${(attemptsData?.stats.unusedLinks ?? 0) + (attemptsData?.stats.usedLinks ?? 0)})` },
                   { id: 'APPROVED', label: `ปลดล็อกแล้ว (${attemptsData?.stats.approved ?? 0})` },
                 ] as const
               ).map((f) => (
@@ -775,7 +835,7 @@ export default function AdminPage() {
                                   : 'โดนล็อกทันที'}
                           </span>
                           <span className="rounded-lg bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            พยายามเข้า {a.hitCount} ครั้ง
+                            {a.hitCount === 0 ? 'ลิงก์เชิญใช้ครั้งเดียว' : `พยายามเข้า ${a.hitCount} ครั้ง`}
                           </span>
                           <span className="text-xs text-slate-400">
                             ล่าสุด {formatThaiDateTime(a.lastSeenAt)}

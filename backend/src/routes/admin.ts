@@ -29,6 +29,10 @@ const accessDecisionSchema = z.object({
   decision: z.enum(['APPROVE', 'REJECT', 'BLOCK']),
 });
 
+const createInviteLinkSchema = z.object({
+  label: z.string().trim().max(80).optional().default(''),
+});
+
 router.get('/users', async (_req, res, next) => {
   try {
     const now = new Date();
@@ -413,7 +417,54 @@ router.patch('/tickets/:id/reply', async (req, res, next) => {
   }
 });
 
-// Unauthorized Access Attempts History & Admin Unlock Controls
+// Create a Single-Use Invite Link (1 link = 1 signup, immediately expires after use)
+router.post('/invite-links', async (req, res, next) => {
+  try {
+    const admin = req.authUser!;
+    const { label } = createInviteLinkSchema.parse(req.body ?? {});
+    const unlockToken = `inv-${crypto.randomBytes(6).toString('hex')}`;
+    const displayLabel = label || 'ลิงก์เชิญใช้ครั้งเดียว';
+
+    const created = await prisma.accessAttempt.create({
+      data: {
+        ipAddress: null,
+        userAgent: null,
+        providedCode: null,
+        hitCount: 0,
+        status: AccessAttemptStatus.APPROVED,
+        requesterName: displayLabel,
+        requestNote: 'ลิงก์เชิญใช้ครั้งเดียว (สร้างโดยแอดมิน)',
+        unlockToken,
+        approvedByName: admin.displayName,
+        approvedAt: new Date(),
+        usedAt: null,
+      },
+    });
+
+    await prisma.adminActionLog
+      .create({
+        data: {
+          adminId: admin.id,
+          adminName: admin.displayName,
+          actionType: AdminActionType.APPROVE_ACCESS,
+          targetDisplayName: displayLabel,
+          summary: `สร้างลิงก์เชิญใช้ครั้งเดียว (${displayLabel})`,
+          detail: `รหัสใช้ครั้งเดียว: ${unlockToken}`,
+        },
+      })
+      .catch(() => undefined);
+
+    res.status(201).json({
+      message: 'สร้างลิงก์เชิญแบบใช้ครั้งเดียวเรียบร้อยแล้ว',
+      token: unlockToken,
+      attempt: created,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Unauthorized Access Attempts History & Single-Use Invite Links
 router.get('/access-attempts', async (_req, res, next) => {
   try {
     const attempts = await prisma.accessAttempt.findMany({
@@ -421,13 +472,20 @@ router.get('/access-attempts', async (_req, res, next) => {
       take: 150,
     });
 
+    const visitors = attempts.filter((a) => a.hitCount > 0);
+    const inviteLinks = attempts.filter((a) => a.hitCount === 0);
+
     const stats = {
-      totalPeople: attempts.length,
-      totalHits: attempts.reduce((sum, a) => sum + a.hitCount, 0),
-      blocked: attempts.filter((a) => a.status === AccessAttemptStatus.BLOCKED).length,
-      pending: attempts.filter((a) => a.status === AccessAttemptStatus.PENDING).length,
-      approved: attempts.filter((a) => a.status === AccessAttemptStatus.APPROVED).length,
-      rejected: attempts.filter((a) => a.status === AccessAttemptStatus.REJECTED).length,
+      totalPeople: visitors.length,
+      totalHits: visitors.reduce((sum, a) => sum + a.hitCount, 0),
+      blocked: visitors.filter((a) => a.status === AccessAttemptStatus.BLOCKED).length,
+      pending: visitors.filter((a) => a.status === AccessAttemptStatus.PENDING).length,
+      approved: visitors.filter((a) => a.status === AccessAttemptStatus.APPROVED).length,
+      rejected: visitors.filter((a) => a.status === AccessAttemptStatus.REJECTED).length,
+      unusedLinks: inviteLinks.filter(
+        (a) => a.status === AccessAttemptStatus.APPROVED && !a.usedAt
+      ).length,
+      usedLinks: inviteLinks.filter((a) => Boolean(a.usedAt)).length,
     };
 
     res.json({ stats, attempts });

@@ -61,7 +61,8 @@ function RegisterFormContent() {
   const [inviteCode, setInviteCode] = useState(initialInvite);
   const [inviteRequired, setInviteRequired] = useState<boolean>(true);
   const [inviteStatus, setInviteStatus] = useState<'checking' | 'valid' | 'invalid'>('checking');
-  const [unlockType, setUnlockType] = useState<'permanent' | 'approved_ip' | 'approved_token'>('permanent');
+  const [unlockType, setUnlockType] = useState<'open' | 'single_use_invite' | 'approved_ip' | 'approved_token'>('single_use_invite');
+  const [usedAlready, setUsedAlready] = useState(false);
   const [requestStatus, setRequestStatus] = useState<'BLOCKED' | 'PENDING' | 'REJECTED'>('BLOCKED');
   const [inviteError, setInviteError] = useState('');
   const [manualUnlockOpen, setManualUnlockOpen] = useState(false);
@@ -92,7 +93,8 @@ function RegisterFormContent() {
       const res = await apiFetch<{
         inviteRequired: boolean;
         valid: boolean;
-        unlockType?: 'permanent' | 'approved_ip' | 'approved_token';
+        usedAlready?: boolean;
+        unlockType?: 'open' | 'single_use_invite' | 'approved_ip' | 'approved_token';
         unlockCode?: string;
         requesterName?: string | null;
         requesterEmail?: string | null;
@@ -104,6 +106,7 @@ function RegisterFormContent() {
       });
       setInviteRequired(res.inviteRequired);
       const isValid = !res.inviteRequired || res.valid;
+      setUsedAlready(Boolean(res.usedAlready));
       if (isValid) {
         if (res.unlockCode) setInviteCode(res.unlockCode);
         if (res.unlockType) setUnlockType(res.unlockType);
@@ -115,9 +118,11 @@ function RegisterFormContent() {
       setInviteStatus(isValid ? 'valid' : 'invalid');
       if (!isValid && showErrorOnInvalid) {
         setInviteError(
-          codeToCheck
-            ? `รหัสหรือลิงก์เชิญไม่ถูกต้อง ("${codeToCheck}") กรุณาตรวจสอบกับเจ้าของเว็บอีกครั้ง`
-            : 'กรุณาวางลิงก์เชิญ หรือกรอกรหัสเชิญก่อนกดตรวจสอบ'
+          res.usedAlready
+            ? 'ลิงก์เชิญนี้ถูกใช้งานไปแล้ว (ใช้ได้ครั้งเดียว) สามารถกดขออนุญาตจากแอดมินด้านบนได้ครับ'
+            : codeToCheck
+              ? `รหัสหรือลิงก์เชิญไม่ถูกต้อง ("${codeToCheck}") กรุณาขอลิงก์ใหม่หรือกดขออนุญาตจากแอดมิน`
+              : 'กรุณาวางลิงก์เชิญ หรือกรอกรหัสเชิญก่อนกดตรวจสอบ'
         );
       }
     } catch {
@@ -258,14 +263,18 @@ function RegisterFormContent() {
                   ? 'ส่งคำขออนุญาตแล้ว รอแอดมินปลดล็อก'
                   : requestStatus === 'REJECTED'
                     ? 'ไม่ได้รับอนุญาตให้เข้าใช้งาน'
-                    : 'ต้องเข้าผ่านลิงก์เชิญเท่านั้น'}
+                    : usedAlready
+                      ? 'ลิงก์เชิญนี้ถูกใช้งานไปแล้ว'
+                      : 'ต้องเข้าผ่านลิงก์เชิญเท่านั้น'}
               </h2>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 {requestStatus === 'PENDING'
                   ? 'เมื่อเจ้าของเว็บกดปลดล็อกให้แล้ว กดปุ่มเช็กสิทธิ์ด้านล่างเพื่อสมัครได้ทันที'
                   : requestStatus === 'REJECTED'
                     ? 'คำขอเข้าใช้งานไม่ได้รับการอนุมัติ กรุณาติดต่อเจ้าของเว็บโดยตรง'
-                    : 'พื้นที่ส่วนตัว — หากไม่มีลิงก์เชิญ สามารถส่งคำขอให้แอดมินปลดล็อกให้ได้'}
+                    : usedAlready
+                      ? 'ลิงก์เชิญใช้สมัครได้เพียง 1 ครั้ง — หากต้องการเข้าใช้งาน กดขออนุญาตจากแอดมินด้านล่างได้เลย'
+                      : 'พื้นที่ส่วนตัว — หากไม่มีลิงก์เชิญ สามารถส่งคำขอให้แอดมินปลดล็อกให้ได้'}
               </p>
             </div>
 
@@ -418,8 +427,8 @@ function RegisterFormContent() {
           <div className="mb-4 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm font-medium text-emerald-700 dark:text-emerald-300">
             <ShieldCheck className="h-5 w-5 shrink-0" />
             <span>
-              {unlockType === 'permanent'
-                ? 'ตรวจพบลิงก์เชิญที่ถูกต้อง พร้อมสร้างบัญชีได้เลย'
+              {unlockType === 'single_use_invite'
+                ? 'ลิงก์เชิญใช้ครั้งเดียวถูกต้อง พร้อมสร้างบัญชีได้เลย'
                 : 'แอดมินปลดล็อกสิทธิ์ให้คุณแล้ว พร้อมสร้างบัญชีได้เลย'}
             </span>
           </div>
