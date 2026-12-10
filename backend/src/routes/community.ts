@@ -18,10 +18,10 @@ const createTicketSchema = z.object({
 
 const createSupportMessageSchema = z
   .object({
-    message: z.string().trim().max(400, 'ข้อความให้กำลังใจต้องไม่เกิน 400 ตัวอักษร').optional().default(''),
+    message: z.string().trim().max(300, 'ข้อความต้องไม่เกิน 300 ตัวอักษร').optional().default(''),
     imageUrl: z
       .string()
-      .max(95_000, 'รูปภาพมีขนาดใหญ่เกินกำหนด กรุณาเลือกรูปใหม่')
+      .max(38_000, 'รูปภาพมีขนาดใหญ่เกินกำหนด กรุณาเลือกรูปใหม่')
       .refine(
         (val) => /^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(val),
         'รูปแบบไฟล์รูปภาพไม่ถูกต้อง'
@@ -30,7 +30,7 @@ const createSupportMessageSchema = z
       .optional(),
   })
   .refine((data) => Boolean(data.message.trim() || data.imageUrl), {
-    message: 'กรุณาพิมพ์ข้อความให้กำลังใจ หรือแนบรูปภาพอย่างน้อย 1 อย่าง',
+    message: 'กรุณาพิมพ์ข้อความ หรือแนบรูปอย่างน้อย 1 อย่าง',
   });
 
 router.post('/heartbeat', async (req, res, next) => {
@@ -232,8 +232,26 @@ router.post('/support', async (req, res, next) => {
       },
     });
 
+    // Keep at most 50 attached photos in DB so Supabase Free Tier 500MB stays lean forever
+    if (body.imageUrl) {
+      const overflowPhotos = await prisma.supportMessage.findMany({
+        where: { imageUrl: { not: null } },
+        orderBy: { createdAt: 'desc' },
+        skip: 50,
+        select: { id: true },
+      });
+      if (overflowPhotos.length > 0) {
+        await prisma.supportMessage
+          .updateMany({
+            where: { id: { in: overflowPhotos.map((m) => m.id) } },
+            data: { imageUrl: null },
+          })
+          .catch(() => undefined);
+      }
+    }
+
     res.status(201).json({
-      message: 'ขอบคุณสำหรับกำลังใจและการสนับสนุนมากๆ ครับ!',
+      message: 'ขอบคุณสำหรับกำลังใจครับ!',
       supportMessage: {
         id: created.id,
         userId: user.id,

@@ -88,7 +88,7 @@ export function HourlyFinanceBox({
       >
         <Wallet className="h-3.5 w-3.5 shrink-0" />
         <Plus className="h-3 w-3 shrink-0" />
-        <span>เพิ่มรายรับ / รายจ่ายช่วงเวลานี้</span>
+        <span>รายรับ / รายจ่าย</span>
       </button>
     );
   }

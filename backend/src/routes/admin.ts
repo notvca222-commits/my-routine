@@ -5,6 +5,10 @@ import { prisma } from '../config/prisma';
 import { getSupabaseAdmin } from '../config/supabase';
 import { requireAdmin, requireAuth } from '../middleware/auth';
 import { AppError } from '../middleware/errorHandler';
+import {
+  getDatabaseStorageOverview,
+  runDatabaseRetentionCleanup,
+} from '../services/maintenanceService';
 import { ONLINE_WINDOW_MS } from './community';
 
 const router = Router();
@@ -280,6 +284,30 @@ router.patch('/tickets/:id/reply', async (req, res, next) => {
           ? 'ส่งคำตอบและปิดเคสว่าแก้ไขเรียบร้อยแล้ว'
           : 'ส่งคำตอบและอัปเดตสถานะเป็นกำลังดำเนินการแล้ว',
       ticket: updated,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Live Supabase Free Tier 500MB Storage Monitor & 2-Year Retention Cleanup
+router.get('/storage', async (_req, res, next) => {
+  try {
+    const storage = await getDatabaseStorageOverview();
+    res.json(storage);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/cleanup', async (_req, res, next) => {
+  try {
+    const result = await runDatabaseRetentionCleanup(new Date());
+    const storage = await getDatabaseStorageOverview();
+    res.json({
+      message: 'ล้างข้อมูลเก่าเกิน 2 ปี และ Log เก่าเรียบร้อยแล้ว',
+      result,
+      storage,
     });
   } catch (err) {
     next(err);

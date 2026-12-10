@@ -101,12 +101,12 @@ export async function compressSupportImageFile(file: File): Promise<{
       return url;
     };
 
-    let dataUrl = render(280, 0.68);
-    if (dataUrl.length > 55_000) {
-      dataUrl = render(240, 0.52);
+    let dataUrl = render(200, 0.62);
+    if (dataUrl.length > 26_000) {
+      dataUrl = render(180, 0.48);
     }
-    if (dataUrl.length > 80_000) {
-      dataUrl = render(200, 0.42);
+    if (dataUrl.length > 36_000) {
+      dataUrl = render(150, 0.38);
     }
 
     const sizeKb = Math.max(1, Math.round((dataUrl.length * 3) / 4 / 1024));

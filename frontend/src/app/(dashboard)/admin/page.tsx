@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Database,
   Globe,
   Link2,
   Mail,
@@ -18,6 +19,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   UserCheck,
   UserPlus,
   Users,
@@ -65,6 +67,19 @@ export default function AdminPage() {
   const [search, setSearch] = useState('');
   const [usersData, setUsersData] = useState<AdminUsersResponse | null>(null);
   const [ticketsData, setTicketsData] = useState<AdminTicketsResponse | null>(null);
+  const [storageInfo, setStorageInfo] = useState<{
+    usedMb: number;
+    limitMb: number;
+    usedPct: number;
+    counts: {
+      hourlySlots: number;
+      dailyLogs: number;
+      supportMessages: number;
+      supportPhotos: number;
+      notificationLogs: number;
+    };
+  } | null>(null);
+  const [cleaningDb, setCleaningDb] = useState(false);
   const [inviteShareUrl, setInviteShareUrl] = useState<string | null>(null);
   const [copiedInvite, setCopiedInvite] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -77,13 +92,26 @@ export default function AdminPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [uRes, tRes, pRes] = await Promise.all([
+      const [uRes, tRes, pRes, sRes] = await Promise.all([
         apiFetch<AdminUsersResponse>('/api/admin/users'),
         apiFetch<AdminTicketsResponse>('/api/admin/tickets'),
         apiFetch<ProfileResponse>('/api/profile').catch(() => null),
+        apiFetch<{
+          usedMb: number;
+          limitMb: number;
+          usedPct: number;
+          counts: {
+            hourlySlots: number;
+            dailyLogs: number;
+            supportMessages: number;
+            supportPhotos: number;
+            notificationLogs: number;
+          };
+        }>('/api/admin/storage').catch(() => null),
       ]);
       setUsersData(uRes);
       setTicketsData(tRes);
+      if (sRes) setStorageInfo(sRes);
       if (pRes?.invite?.shareUrl) {
         setInviteShareUrl(pRes.invite.shareUrl);
       }
@@ -107,6 +135,25 @@ export default function AdminPage() {
       loadAll();
     }
   }, [authLoading, isAdmin, loadAll]);
+
+  const handleRunCleanup = async () => {
+    setCleaningDb(true);
+    try {
+      const res = await apiFetch<{
+        message: string;
+        storage: NonNullable<typeof storageInfo>;
+      }>('/api/admin/cleanup', { method: 'POST' });
+      if (res.storage) setStorageInfo(res.storage);
+      showToast({ message: res.message, type: 'success' });
+    } catch (err) {
+      showToast({
+        message: err instanceof ApiError ? err.message : 'ล้างข้อมูลเก่าไม่สำเร็จ',
+        type: 'error',
+      });
+    } finally {
+      setCleaningDb(false);
+    }
+  };
 
   const handleToggleAccount = async (
     target: AdminUserRecord,
@@ -208,11 +255,8 @@ export default function AdminPage() {
           <ShieldCheck className="h-7 w-7" />
         </div>
         <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
-          ศูนย์ควบคุมผู้ดูแลระบบ (Admin)
+          ผู้ดูแลระบบ
         </h1>
-        <p className="mx-auto mt-1.5 max-w-xl text-sm text-slate-500 dark:text-slate-400">
-          จัดการเรื่องแจ้งปัญหา/ตอบกลับผู้ใช้ ดูคนออนไลน์เรียลไทม์ ตรวจประวัติการสมัคร และระงับบัญชีที่ไม่ได้รับอนุญาต
-        </p>
 
         {/* 5 Live Summary Metrics */}
         <div className="mt-6 grid grid-cols-2 gap-3 sm:grid-cols-5">
@@ -270,7 +314,7 @@ export default function AdminPage() {
               <Link2 className="h-5 w-5 shrink-0 text-indigo-500" />
               <div className="min-w-0 flex-1">
                 <p className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                  ลิงก์เชิญส่วนตัวสำหรับส่งให้เพื่อน (ไม่มีลิงก์นี้จะสมัครไม่ได้)
+                  ลิงก์เชิญสำหรับส่งให้เพื่อน
                 </p>
                 <p className="truncate font-mono text-xs text-slate-600 dark:text-slate-300">
                   {inviteShareUrl}
@@ -289,6 +333,43 @@ export default function AdminPage() {
             >
               {copiedInvite ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               <span>{copiedInvite ? 'คัดลอกแล้ว' : 'คัดลอกลิงก์เชิญ'}</span>
+            </button>
+          </div>
+        )}
+
+        {/* Supabase Free Tier 500MB Storage Monitor & 2-Year Retention Cleanup */}
+        {storageInfo && (
+          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3.5 text-left dark:border-slate-800 dark:bg-slate-950/60 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between text-xs font-bold">
+                <span className="flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                  <Database className="h-4 w-4 text-emerald-500" />
+                  <span>พื้นที่ฐานข้อมูล (เก็บประวัติ 2 ปี)</span>
+                </span>
+                <span className="font-mono tabular-nums text-slate-900 dark:text-white">
+                  {storageInfo.usedMb} / {storageInfo.limitMb} MB ({storageInfo.usedPct}%)
+                </span>
+              </div>
+              <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    storageInfo.usedPct > 80 ? 'bg-rose-500' : 'bg-emerald-500'
+                  }`}
+                  style={{ width: `${Math.max(2, storageInfo.usedPct)}%` }}
+                />
+              </div>
+              <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+                บันทึกชั่วโมง {storageInfo.counts.hourlySlots} • ประวัติติ๊ก {storageInfo.counts.dailyLogs} • รูปให้กำลังใจ {storageInfo.counts.supportPhotos}/50
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={cleaningDb}
+              onClick={handleRunCleanup}
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 text-xs font-bold text-slate-700 transition hover:border-indigo-400 hover:text-indigo-600 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              <span>{cleaningDb ? 'กำลังล้าง...' : 'ล้างข้อมูลเกิน 2 ปี'}</span>
             </button>
           </div>
         )}

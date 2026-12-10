@@ -174,11 +174,8 @@ function ManagePageContent() {
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
             <SlidersHorizontal className="h-7 w-7 text-indigo-500" />
-            <span>จัดการตาราง & การแจ้งเตือน</span>
+            <span>จัดการตาราง</span>
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            เพิ่ม/แก้ไขกิจกรรม ตั้งเวลาแจ้งเตือน Web Push & LINE และแชร์ลิงก์ชวนเพื่อน
-          </p>
         </div>
       </div>
 

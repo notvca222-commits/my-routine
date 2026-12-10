@@ -64,9 +64,6 @@ export default function WeeklyPage() {
             <CalendarDays className="h-7 w-7 text-indigo-500" />
             <span>ตารางรายสัปดาห์</span>
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            ตรวจสอบล่วงหน้าว่าแต่ละวันมีกิจกรรมอะไรบ้าง และดูความหนาแน่นตลอดทั้งสัปดาห์
-          </p>
         </div>
 
         <Link
@@ -80,8 +77,8 @@ export default function WeeklyPage() {
 
       {/* Weekly Workload Bar Summary + Big Day Tabs */}
       <section className="surface-card p-3.5 sm:p-5">
-        <p className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          เลือกดูวันในสัปดาห์ (แตะแท็บหรือแท่งกราฟได้เลย)
+        <p className="mb-3 text-xs font-bold text-slate-500 dark:text-slate-400">
+          เลือกวันในสัปดาห์
         </p>
 
         <div className="grid grid-cols-7 gap-1 sm:gap-2.5">

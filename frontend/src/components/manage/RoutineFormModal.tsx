@@ -322,23 +322,20 @@ export function RoutineFormModal({
             </div>
           </div>
 
-          {/* Research-backed If-Then Implementation Intention Cue */}
+          {/* Note / Reminder Cue */}
           <div>
             <label className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200">
               <Sparkles className="h-4 w-4 text-indigo-500" />
-              <span>ตัวกระตุ้นเตือนความจำ (If-Then Cue — ไม่บังคับ)</span>
+              <span>โน้ตเตือนความจำ (ไม่บังคับ)</span>
             </label>
             <input
               type="text"
               maxLength={150}
               value={form.cueText}
               onChange={(e) => setForm({ ...form, cueText: e.target.value })}
-              placeholder="เช่น หลังอาบน้ำตอนเย็น ก่อนเปิดมือถือ ให้หยิบหนังสือทันที"
+              placeholder="เช่น หลังอาบน้ำ หยิบหนังสือทันที"
               className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-950/60 dark:text-white"
             />
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              ข้อความนี้จะถูกแนบไปกับการแจ้งเตือน ช่วยให้สมองจำบริบทได้ง่ายขึ้น
-            </p>
           </div>
 
           {/* Smart Notifications Box (Forgetful-Proof) */}
@@ -348,10 +345,7 @@ export function RoutineFormModal({
                 <Bell className="h-5 w-5 text-indigo-500" />
                 <div>
                   <p className="text-sm font-bold text-slate-900 dark:text-white">
-                    เปิดแจ้งเตือนกิจกรรมนี้
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    ส่งผ่าน Web Push ฟรีไม่อั้น (ไม่ส่งซ้ำถ้าติ๊กเสร็จแล้ว)
+                    แจ้งเตือนกิจกรรมนี้
                   </p>
                 </div>
               </div>

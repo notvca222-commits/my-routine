@@ -11,7 +11,6 @@ import {
   ChevronRight,
   Clock,
   Globe,
-  Lock,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
@@ -337,31 +336,26 @@ export default function FinancePage() {
           <div>
             <h1 className="flex items-center gap-2.5 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
               <Wallet className="h-7 w-7 text-emerald-500" />
-              <span>กราฟ & ประวัติรายรับรายจ่าย</span>
+              <span>รายรับรายจ่าย</span>
             </h1>
-            <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-              สรุปยอดเงินที่จดไว้ใต้แต่ละชั่วโมง (00:00–24:00) แยกดูได้ทั้งแบบ 7 วันล่าสุด และย้อนหลัง 2 ปี
-            </p>
           </div>
           <Link
             href="/today"
             className="inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-2xl border border-indigo-500/30 bg-indigo-500/10 px-4 text-sm font-bold text-indigo-600 transition hover:bg-indigo-500/20 dark:text-indigo-300"
           >
             <Clock className="h-4 w-4" />
-            <span>ไปจดเพิ่มในหน้าวันนี้</span>
+            <span>จดเพิ่มวันนี้</span>
           </Link>
         </div>
 
-        {/* Locked Time Zone Banner (Matches /history) */}
-        <div className="surface-card flex flex-col gap-3 border-emerald-500/30 bg-emerald-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        {/* Time Zone Bar */}
+        <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-              <Lock className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <Globe className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                ล็อกยอดเงินตาม Time Zone
-              </p>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">โซนเวลา</p>
               <p className="text-sm font-bold text-slate-900 dark:text-white">
                 {TIMEZONE_OPTIONS.find((t) => t.value === timezone)?.label || timezone}
               </p>
@@ -391,50 +385,32 @@ export default function FinancePage() {
           </div>
         </div>
 
-        {/* BIG 2-PAGE SWITCHER: หน้า 1 (ภายใน 7 วัน) vs หน้า 2 (ภายใน 2 ปี) */}
-        <div className="surface-card grid grid-cols-2 gap-2 p-2">
+        {/* 2-Tab Switcher: 7 วันล่าสุด vs ย้อนหลัง 2 ปี */}
+        <div className="surface-card grid grid-cols-2 gap-2 p-1.5">
           <button
             type="button"
             onClick={() => setActiveTab('7days')}
-            className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-2 text-center transition-all active:scale-95 sm:flex-row sm:gap-2.5 ${
+            className={`flex h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-all active:scale-95 sm:text-base ${
               activeTab === '7days'
                 ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-glow'
-                : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-950/50 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
             }`}
           >
-            <BarChart3 className="h-5 w-5 shrink-0" />
-            <div className="leading-tight sm:text-left">
-              <p className="text-sm font-extrabold sm:text-base">หน้า 1: ภายใน 7 วัน</p>
-              <p
-                className={`text-[11px] font-medium ${
-                  activeTab === '7days' ? 'text-indigo-100' : 'text-slate-400'
-                }`}
-              >
-                กราฟรายวัน 7 วันล่าสุด
-              </p>
-            </div>
+            <BarChart3 className="h-4 w-4 shrink-0" />
+            <span>7 วันล่าสุด</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveTab('2years')}
-            className={`flex min-h-[58px] flex-col items-center justify-center gap-0.5 rounded-2xl px-3 py-2 text-center transition-all active:scale-95 sm:flex-row sm:gap-2.5 ${
+            className={`flex h-12 items-center justify-center gap-2 rounded-xl px-3 text-sm font-bold transition-all active:scale-95 sm:text-base ${
               activeTab === '2years'
                 ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-glow'
-                : 'bg-slate-50 text-slate-700 hover:bg-slate-100 dark:bg-slate-950/50 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
             }`}
           >
-            <CalendarRange className="h-5 w-5 shrink-0" />
-            <div className="leading-tight sm:text-left">
-              <p className="text-sm font-extrabold sm:text-base">หน้า 2: ภายใน 2 ปี</p>
-              <p
-                className={`text-[11px] font-medium ${
-                  activeTab === '2years' ? 'text-indigo-100' : 'text-slate-400'
-                }`}
-              >
-                กราฟรายปี/เดือน + ฟิลเตอร์ปุ่มใหญ่
-              </p>
-            </div>
+            <CalendarRange className="h-4 w-4 shrink-0" />
+            <span>ย้อนหลัง 2 ปี</span>
           </button>
         </div>
       </section>
@@ -487,17 +463,12 @@ export default function FinancePage() {
           {/* 7-Day Interactive Bar Chart */}
           <section className="surface-card space-y-4 p-4 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
-                  กราฟรายรับ-รายจ่าย 7 วันล่าสุด
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  แตะที่แท่งกราฟหรือปุ่มวันที่ด้านล่าง เพื่อดูรายละเอียดรายชั่วโมงของวันนั้น
-                </p>
-              </div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
+                กราฟ 7 วันล่าสุด
+              </h2>
               {data7Days && (
                 <span className="rounded-xl bg-slate-100 px-3 py-1.5 font-mono text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                  เฉลี่ยจ่าย/วัน: {formatBaht(Math.round(data7Days.totals.expense / 7))}
+                  เฉลี่ยจ่าย/วัน {formatBaht(Math.round(data7Days.totals.expense / 7))}
                 </span>
               )}
             </div>
@@ -515,8 +486,8 @@ export default function FinancePage() {
 
             {/* Big Thumb-Friendly 7-Day Tile Selector (Matches /history Day Tiles) */}
             <div className="pt-2">
-              <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                เลือกดูวันใน 7 วันล่าสุด (กดที่วันได้เลย)
+              <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                เลือกวัน
               </p>
               <div className="grid grid-cols-4 gap-2 sm:grid-cols-7 sm:gap-2.5">
                 {(data7Days?.days ?? []).map((d) => {
@@ -666,14 +637,9 @@ export default function FinancePage() {
           {/* 2-Year / 12-Month Interactive Bar Chart Card */}
           <section className="surface-card space-y-4 p-4 sm:p-6">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
-                  กราฟรายรับ-รายจ่ายภายใน 2 ปี
-                </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  แตะแท่งเดือนบนกราฟเพื่อสลับไปดูวันทั้งหมดของเดือนนั้นทันที
-                </p>
-              </div>
+              <h2 className="text-lg font-bold text-slate-900 dark:text-white sm:text-xl">
+                กราฟย้อนหลัง 2 ปี
+              </h2>
 
               <div className="grid grid-cols-2 gap-1.5 rounded-2xl border border-slate-200 bg-slate-100/80 p-1 dark:border-slate-800 dark:bg-slate-950/70">
                 <button
@@ -716,10 +682,10 @@ export default function FinancePage() {
 
           {/* BIG THUMB-FRIENDLY FILTER CONSOLE (Matches /history — NO TINY CALENDAR!) */}
           <section className="surface-card space-y-6 p-5 sm:p-6">
-            {/* 1. Big Quick Jump Pills */}
+            {/* 1. Quick Jump Pills */}
             <div>
-              <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                ทางลัดด่วน (Quick Jump)
+              <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                เลือกด่วน
               </p>
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 {quickJumps.map((q) => {
@@ -742,10 +708,10 @@ export default function FinancePage() {
               </div>
             </div>
 
-            {/* 2. Big Year Selector Buttons (2-Year Window) */}
+            {/* 2. Year Selector Buttons */}
             <div>
-              <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                เลือกปี (ภายใน 2 ปี)
+              <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                เลือกปี
               </p>
               <div className="flex flex-wrap gap-3">
                 {(data2Years?.availableYears ?? [selectedYear - 1, selectedYear]).map((yr) => {
@@ -773,10 +739,10 @@ export default function FinancePage() {
               </div>
             </div>
 
-            {/* 3. Big 12-Month Grid */}
+            {/* 3. 12-Month Grid */}
             <div>
-              <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                เลือกเดือน (Month) — ปี {selectedYear + 543}
+              <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                เลือกเดือน — ปี {selectedYear + 543}
               </p>
               <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
                 {THAI_MONTHS_SHORT.map((label, idx) => {
@@ -829,8 +795,8 @@ export default function FinancePage() {
             {/* 4. Big Tactile Day Tiles (1 - 31) */}
             <div>
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  เลือกวันที่ (Day) — {THAI_MONTHS_FULL[selectedMonth - 1]} {selectedYear + 543}
+                <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+                  เลือกวันที่ — {THAI_MONTHS_FULL[selectedMonth - 1]} {selectedYear + 543}
                 </p>
                 <div className="flex items-center gap-2.5 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                   <span className="inline-flex items-center gap-1">

@@ -363,15 +363,10 @@ export function NotificationSettingsPanel() {
           </div>
 
           <div className="flex-1 text-center sm:text-left">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              รูปโปรไฟล์วงกลม (ระบุหน้าต่างผู้ใช้)
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              ระบบจะครอปวงกลมและบีบอัดเป็นขนาดเล็กอัตโนมัติ (128×128 px ~10 KB) ประหยัดพื้นที่ฐานข้อมูลฟรี และแสดงบน Navbar + รายชื่อคนออนไลน์ทันที
-            </p>
+            <h2 className="text-lg font-bold text-slate-900 dark:text-white">รูปโปรไฟล์</h2>
             {avatarSizeKb !== null && (
               <p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                ✓ อัปโหลดแล้ว (ขนาดเพียง {avatarSizeKb} KB)
+                อัปเดตรูปเรียบร้อยแล้ว
               </p>
             )}
 
@@ -419,10 +414,10 @@ export function NotificationSettingsPanel() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                แจ้งเตือนผ่านเครื่องนี้ (Web Push — ฟรีไม่อั้น)
+                แจ้งเตือนบนเครื่องนี้
               </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                แจ้งเตือนเด้งขึ้น Windows / Mac / มือถือ • เชื่อมต่อแล้ว{' '}
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                เชื่อมต่อแล้ว{' '}
                 <span className="font-bold text-indigo-500">
                   {profile?.notifications.pushDevicesCount ?? 0} อุปกรณ์
                 </span>
@@ -534,10 +529,10 @@ export function NotificationSettingsPanel() {
             </div>
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                แจ้งเตือนผ่าน LINE (Messaging API)
+                แจ้งเตือนผ่าน LINE
               </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                Push ฟรี {lineLimit} ข้อความ/เดือน • พิมพ์ &ldquo;วันนี้&rdquo; หรือกดติ๊กในแชท LINE ฟรีไม่อั้น!
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                พิมพ์ &ldquo;วันนี้&rdquo; หรือกดติ๊กจากแชท LINE ได้โดยตรง
               </p>
             </div>
           </div>
@@ -734,10 +729,10 @@ export function NotificationSettingsPanel() {
             </div>
             <div className="min-w-0 flex-1">
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-                ลิงก์ชวนเพื่อนใช้งาน (Private Invite)
+                ลิงก์ชวนเพื่อน
               </h2>
-              <p className="text-sm text-slate-500 dark:text-slate-400">
-                ส่งลิงก์นี้ให้เพื่อนสนิทเพื่อสมัครใช้งานได้ทันที คนที่ไม่มีลิงก์จะไม่สามารถสมัครได้
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                ส่งลิงก์นี้ให้เพื่อนเพื่อสมัครเข้าใช้งาน
               </p>
               <div className="mt-3 flex flex-col gap-2 sm:flex-row">
                 <input

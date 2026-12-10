@@ -9,7 +9,6 @@ import {
   Clock,
   Globe,
   History as HistoryIcon,
-  Lock,
   Save,
   Sparkles,
 } from 'lucide-react';
@@ -252,23 +251,18 @@ export default function HistoryPage() {
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-bold text-slate-900 dark:text-white sm:text-3xl">
             <HistoryIcon className="h-7 w-7 text-indigo-500" />
-            <span>ประวัติย้อนหลัง (รายวัน & รายปี)</span>
+            <span>ประวัติย้อนหลัง</span>
           </h1>
-          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-            เลือกปี เดือน และวันด้วยปุ่มใหญ่ — ดูย้อนหลังได้ว่าแต่ละชั่วโมง (00:00–24:00) ทำอะไรไปบ้าง
-          </p>
         </div>
 
-        {/* Locked Time Zone Banner */}
-        <div className="surface-card flex flex-col gap-3 border-emerald-500/30 bg-emerald-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+        {/* Time Zone Banner */}
+        <div className="surface-card flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-              <Lock className="h-5 w-5" />
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+              <Globe className="h-4 w-4" />
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                ล็อกประวัติตาม Time Zone
-              </p>
+              <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">โซนเวลา</p>
               <p className="text-sm font-bold text-slate-900 dark:text-white">
                 {TIMEZONE_OPTIONS.find((t) => t.value === timezone)?.label || timezone}
               </p>
@@ -337,8 +331,8 @@ export default function HistoryPage() {
       <section className="surface-card space-y-6 p-5 sm:p-6">
         {/* 1. Big Quick Jump Pills */}
         <div>
-          <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            ทางลัดด่วน (Quick Jump)
+          <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+            เลือกด่วน
           </p>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {quickJumps.map((q) => {
@@ -363,8 +357,8 @@ export default function HistoryPage() {
 
         {/* 2. Big Year Selector Buttons */}
         <div>
-          <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            เลือกปี (Year)
+          <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+            เลือกปี
           </p>
           <div className="flex flex-wrap gap-3">
             {(overview?.availableYears ?? [selectedYear - 1, selectedYear]).map((yr) => {
@@ -392,8 +386,8 @@ export default function HistoryPage() {
 
         {/* 3. Big 12-Month Grid */}
         <div>
-          <p className="mb-2.5 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            เลือกเดือน (Month) — ปี {selectedYear + 543}
+          <p className="mb-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+            เลือกเดือน — ปี {selectedYear + 543}
           </p>
           <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 md:grid-cols-6">
             {THAI_MONTHS_SHORT.map((label, idx) => {
@@ -437,8 +431,8 @@ export default function HistoryPage() {
         {/* 4. Big Tactile Day Tiles (1 - 31) */}
         <div>
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              เลือกวันที่ (Day) — {THAI_MONTHS_FULL[selectedMonth - 1]} {selectedYear + 543}
+            <p className="text-xs font-bold text-slate-500 dark:text-slate-400">
+              เลือกวันที่ — {THAI_MONTHS_FULL[selectedMonth - 1]} {selectedYear + 543}
             </p>
             <div className="flex items-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
               <span className="inline-flex items-center gap-1">

@@ -254,10 +254,10 @@ export default function LoginPage() {
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {awaitingOwnerVerify
-              ? 'ยืนยันตัวตน 2 ชั้นสำหรับบัญชีเจ้าของระบบ'
+              ? 'ยืนยันตัวตนเจ้าของระบบ'
               : isAdminPortal
-                ? 'เข้าสู่ระบบผู้ดูแลระบบ (Admin) — จัดการผู้ใช้และคำร้องเรียน'
-                : 'เข้าสู่ระบบผู้ใช้ทั่วไป เพื่อจัดการตารางและรายรับรายจ่าย'}
+                ? 'เข้าสู่ระบบผู้ดูแล'
+                : 'เข้าสู่ระบบ'}
           </p>
         </div>
 
@@ -299,13 +299,10 @@ export default function LoginPage() {
         )}
 
         {isAdminPortal && !awaitingOwnerVerify && (
-          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-rose-700 dark:text-rose-200">
-            <p className="flex items-center gap-1.5 font-bold">
+          <div className="mb-4 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-200">
+            <p className="flex items-center gap-1.5 font-semibold">
               <ShieldCheck className="h-4 w-4 shrink-0" />
-              <span>เฉพาะรหัสแอดมินที่สร้างไว้ก่อนเปิดเซิร์ฟเวอร์เท่านั้น</span>
-            </p>
-            <p className="mt-0.5 opacity-90">
-              ไม่มีการสมัครแอดมินผ่านหน้าเว็บ — เข้าได้เฉพาะบัญชีที่เจ้าของระบบกำหนดล่วงหน้าและผ่านการยืนยันตัวตน 2 ชั้น
+              <span>สำหรับบัญชีผู้ดูแลระบบเท่านั้น</span>
             </p>
           </div>
         )}
@@ -432,29 +429,24 @@ export default function LoginPage() {
           </form>
         )}
 
-        {/* User-Only Demo Mode — Allowed ONLY on the Regular User tab (NEVER on Admin tab!) */}
+        {/* User-Only Demo Mode */}
         {!awaitingOwnerVerify && !isAdminPortal && (
-          <div className="mt-5 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-center">
-            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              {configured
-                ? 'อยากลองเล่นหน้าเว็บก่อนสมัคร? ทดลองใช้งานฝั่งผู้ใช้ทั่วไปได้เลย (เก็บเฉพาะในเครื่องนี้)'
-                : 'ยังไม่ได้เชื่อมต่อ Supabase ในเครื่อง — กดทดลองใช้งานหน้าผู้ใช้ทั่วไปก่อนได้'}
-            </p>
+          <div className="mt-5">
             <button
               type="button"
               onClick={() => {
                 setPortal('member');
                 enterPreviewMode();
                 showToast({
-                  message: 'เข้าสู่โหมดทดลองใช้งาน (ผู้ใช้ทั่วไป) แล้ว',
+                  message: 'เข้าสู่โหมดทดลองใช้งานแล้ว',
                   type: 'info',
                 });
                 router.replace('/today');
               }}
-              className="mt-2.5 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-amber-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-amber-400"
+              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 text-sm font-bold text-amber-700 transition hover:bg-amber-500/25 dark:text-amber-300"
             >
               <Sparkles className="h-4 w-4 shrink-0" />
-              <span>ทดลองใช้งาน (ผู้ใช้ทั่วไป)</span>
+              <span>ทดลองใช้งาน</span>
             </button>
           </div>
         )}

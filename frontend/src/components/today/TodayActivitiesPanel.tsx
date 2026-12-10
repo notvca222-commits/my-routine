@@ -148,7 +148,7 @@ export function TodayActivitiesPanel({
         <div className="flex items-center justify-between gap-2">
           <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900 dark:text-white">
             <Sparkles className="h-5 w-5 shrink-0 text-indigo-500" />
-            <span>กิจกรรมที่ต้องทำวันนี้</span>
+            <span>กิจกรรมวันนี้</span>
           </h2>
 
           <button
@@ -160,9 +160,6 @@ export function TodayActivitiesPanel({
             <span>เพิ่มกิจกรรม</span>
           </button>
         </div>
-        <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-          ปรับเวลา/เวลาเตือน LINE เฉพาะวันนี้ได้ • ไม่เลือก = ใช้เวลามาตรฐาน
-        </p>
       </div>
 
       {data && data.summary.totalCount > 0 && (

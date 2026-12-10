@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { ArrowDownCircle, ChevronDown, Globe, Lock } from 'lucide-react';
+import { ArrowDownCircle, ChevronDown, Globe } from 'lucide-react';
 import { TIMEZONE_OPTIONS } from '@/lib/constants';
 import { formatThaiFullDate, TimezoneClockInfo } from '@/lib/thaiDate';
 
@@ -179,10 +179,6 @@ export function LiveClockHeader({
           <span className="flex min-w-0 items-center gap-2">
             <Globe className="h-4 w-4 shrink-0 text-indigo-500" />
             <span className="truncate">{currentTzLabel}</span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-              <Lock className="h-2.5 w-2.5" />
-              ล็อก
-            </span>
           </span>
           <ChevronDown
             className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${
@@ -199,11 +195,7 @@ export function LiveClockHeader({
         >
           <div className="hidden items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300 sm:flex">
             <Globe className="h-4 w-4 text-indigo-500" />
-            <span>เลือก Time Zone</span>
-            <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/12 px-2 py-0.5 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-              <Lock className="h-3 w-3" />
-              ล็อกตรงกับหน้าประวัติ & การเงิน
-            </span>
+            <span>โซนเวลา</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">

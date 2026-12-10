@@ -334,13 +334,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {isPreviewMode && (
         <div className="border-b border-amber-500/30 bg-amber-500/15 px-3 py-2 text-center text-[11px] font-semibold leading-snug text-amber-800 dark:text-amber-200 sm:text-xs">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
-            <span>โหมดทดลองใช้งาน (ผู้ใช้ทั่วไป) • เก็บข้อมูลเฉพาะเครื่องนี้</span>
+            <span>โหมดทดลองใช้งาน</span>
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-lg bg-amber-600/20 px-2 py-0.5 text-[11px] font-bold text-amber-900 underline-offset-2 hover:bg-amber-600/30 dark:bg-amber-400/20 dark:text-amber-100"
+              className="rounded-lg bg-amber-600/20 px-2 py-0.5 text-[11px] font-bold text-amber-900 hover:bg-amber-600/30 dark:bg-amber-400/20 dark:text-amber-100"
             >
-              เข้าสู่ระบบบัญชีจริง
+              เข้าสู่ระบบ
             </button>
           </div>
         </div>
